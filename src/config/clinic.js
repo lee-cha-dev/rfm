@@ -311,7 +311,7 @@ const DEFAULTS = {
         {name: 'Medicaid', currentlyAccepting: false},
         {name: 'Centene Plans', currentlyAccepting: true},
         {name: 'UnitedHealthcare', currentlyAccepting: true},
-        {name: 'Blue Cross Blue Shield', currentlyAccepting: false},
+        {name: 'Blue Cross Blue Shield', currentlyAccepting: true},
     ],
     faqs: [
         {
