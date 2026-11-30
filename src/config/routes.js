@@ -10,6 +10,7 @@
 export const ROUTES = Object.freeze({
   home: '/',
   about: '/about',
+  plans: '/plans',
   faq: '/faq',
   privacy: '/privacy',
   contact: '/#contact',
@@ -37,6 +38,13 @@ export const ROUTE_DEFINITIONS = Object.freeze([
     path: ROUTES.about,
     title: 'About',
     description: "Meet the provider behind Ro's Family Medicine in Fayetteville, AR, and learn about our approach to personal primary care for individuals and families.",
+    indexable: true,
+  }),
+  Object.freeze({
+    id: 'plans',
+    path: ROUTES.plans,
+    title: 'Plans',
+    description: "See monthly membership plans and upfront pricing at Ro's Family Medicine in Fayetteville, AR, for individuals, two members, and families.",
     indexable: true,
   }),
   Object.freeze({

@@ -2,6 +2,7 @@ import {
   Heading,
   Layout,
   List,
+  RouteLink,
   Section,
   Shell,
   Text,
@@ -56,6 +57,15 @@ function InsuranceSection({ clinic }) {
             </p>
           )}
         </Layout>
+        <RouteLink to={content.membership.href} className="insurance-section__membership">
+          <Layout className="insurance-section__membership-copy">
+            <Text as="span" variant="kicker" className="insurance-section__membership-kicker">
+              {content.membership.kicker}
+            </Text>
+            <Text as="span" className="insurance-section__membership-title">{content.membership.title}</Text>
+          </Layout>
+          <Text as="span" className="insurance-section__membership-action">{content.membership.action} →</Text>
+        </RouteLink>
       </Shell>
     </Section>
   )
