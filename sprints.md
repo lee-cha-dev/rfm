@@ -1,8 +1,8 @@
-# Ro's Family Medicine React Conversion — Sprint Plan
+# Ro's Family Clinic React Conversion — Sprint Plan
 
 ## Project objective
 
-Convert the rendered experience in `../ros-family-medicine/index.html` into a maintainable, multi-page Vite + stable React marketing application. The React application must preserve the POC's home-page content, layout, imagery, responsive behavior, accessibility affordances, and client-side interactions while replacing the prototype's monolithic HTML, CSS, and JavaScript with encapsulated components, hooks, and routed page interfaces.
+Convert the rendered experience in `../ros-family-Clinic/index.html` into a maintainable, multi-page Vite + stable React marketing application. The React application must preserve the POC's home-page content, layout, imagery, responsive behavior, accessibility affordances, and client-side interactions while replacing the prototype's monolithic HTML, CSS, and JavaScript with encapsulated components, hooks, and routed page interfaces.
 
 The first implementation target is visual and behavioral parity with the current POC on the `/` route. After the reusable home-page system is complete, it will support dedicated routes including `/privacy` and `/faq`, plus the other primary navigation destinations described below. Unverified clinical or legal copy, real form delivery, and backend services remain outside the conversion scope.
 

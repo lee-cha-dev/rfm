@@ -60,7 +60,7 @@ const PORTAL_LINK = {
 /** @type {ClinicConfig} */
 const DEFAULTS = {
     brand: {
-        name: "Ro's Family Medicine",
+        name: "Ro's Family Clinic",
         tagline: ['Your Health.', 'Your Story.', 'Our Focus.'],
     },
     navigation: {
@@ -87,7 +87,7 @@ const DEFAULTS = {
             lede: 'The appointment begins with listening.'
                 + ' Tell us what changed, what you have tried, what worries you,'
                 + ' and what you need from the visit.',
-            body: 'Family medicine works best when care builds over time.'
+            body: 'A Family clinic works best when care builds over time.'
                 + ' Seeing the same clinic for a wellness visit or a stubborn cough'
                 + ' helps put today’s concern in context.'
                 + ' So do the questions that come up between visits.',
@@ -152,7 +152,7 @@ const DEFAULTS = {
             lede: 'We give each patient time to be heard and explain their care in simple terms.',
             mission: {
                 heading: 'Mission Statement',
-                body: 'Ro’s Family Medicine provides fast, accessible, and affordable family medicine'
+                body: 'Ro’s Family Clinic provides fast, accessible, and affordable family Clinic'
                     + ' care through a transparent, patient-first model.'
                     + ' We eliminate the barriers - financial, geographic, and administrative —'
                     + ' that prevent Arkansans from getting the care they need,'
@@ -188,7 +188,7 @@ const DEFAULTS = {
                         name: 'Quality',
                         description: 'Affordable care is never compromised care.'
                             + ' All clinical services are delivered by licensed, certified Nurse'
-                            + ' Practitioners providing evidence-based family medicine.',
+                            + ' Practitioners providing evidence-based care.',
                     },
                     {
                         id: 'patient-first',
@@ -226,7 +226,7 @@ const DEFAULTS = {
                 + ' Tebra says information provided through its platform may be protected health'
                 + ' information and is handled under federal and state law plus its agreement'
                 + ' with the healthcare provider.',
-            clinicNotice: 'Ro’s Family Medicine has not supplied its approved Notice of Privacy'
+            clinicNotice: 'Ro’s Family Clinic has not supplied its approved Notice of Privacy'
                 + ' Practices for this preview.'
                 + ' HHS requires a HIPAA-covered provider with a website to post its current notice'
                 + ' there, so this page cannot stand in for the clinic’s signed policy.',

@@ -1,6 +1,6 @@
-# Ro's Family Medicine
+# Ro's Family Clinic
 
-A Vite 6 and React 19 conversion of the Ro's Family Medicine proof of concept.
+A Vite 6 and React 19 conversion of the Ro's Family Clinic proof of concept.
 The routed home experience includes the responsive site header and
 mobile navigation, first-viewport hero, live clinic-hours status, contact
 shortcuts, platform-aware directions, practice story, grouped services, and
@@ -196,8 +196,8 @@ source remains in the POC and is intentionally not shipped.
 
 | Asset | Location | Intrinsic size |
 | --- | --- | ---: |
-| Header logo | `public/assets/logos/ros-family-medicine-logo-header.png` | 1637 x 807 |
-| Primary logo | `public/assets/logos/ros-family-medicine-logo.png` | 1637 x 807 |
+| Header logo | `public/assets/logos/Clinic-header.png` | 1637 x 807 |
+| Primary logo | `public/assets/logos/ros-family-clinic-logo.png` | 1637 x 807 |
 | Covered entrance | `public/assets/photos/clinic-covered-entrance.jpg` | 600 x 450 |
 | Clinic front | `public/assets/photos/clinic-front.jpg` | 800 x 588 |
 | Reception | `public/assets/photos/clinic-reception.jpg` | 1600 x 900 |

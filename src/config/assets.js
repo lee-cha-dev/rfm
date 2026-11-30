@@ -13,12 +13,12 @@ const PUBLIC_BASE_URL = import.meta.env.BASE_URL
 export const ASSETS = Object.freeze({
   logos: Object.freeze({
     header: Object.freeze({
-      src: `${PUBLIC_BASE_URL}assets/logos/ros-family-medicine-logo-header.png`,
+      src: `${PUBLIC_BASE_URL}assets/logos/ros-family-clinic-logo-header.png`,
       width: 1637,
       height: 807,
     }),
     primary: Object.freeze({
-      src: `${PUBLIC_BASE_URL}assets/logos/ros-family-medicine-logo.png`,
+      src: `${PUBLIC_BASE_URL}assets/logos/ros-family-clinic-logo.png`,
       width: 1637,
       height: 807,
     }),
