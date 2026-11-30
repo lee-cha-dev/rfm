@@ -12,6 +12,7 @@ import './Button.css'
  * @param {boolean} [props.disabled] Whether interaction is unavailable.
  * @param {string} [props.ariaLabel] An accessible name for icon-only controls.
  * @param {boolean} [props.ariaExpanded] A controlled-region state.
+ * @param {boolean} [props.ariaPressed] A toggle-button selection state.
  * @param {string} [props.ariaControls] The controlled region identifier.
  * @param {(event: import('react').KeyboardEvent<HTMLButtonElement>) => void} [props.onKeyDown] A keyboard handler.
  * @param {import('react').Ref<HTMLButtonElement>} [props.elementRef] An optional native-button ref.
@@ -29,6 +30,7 @@ function Button({
   disabled = false,
   ariaLabel,
   ariaExpanded,
+  ariaPressed,
   ariaControls,
   onKeyDown,
   elementRef,
@@ -47,6 +49,7 @@ function Button({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
+      aria-pressed={ariaPressed}
       aria-controls={ariaControls}
       onKeyDown={onKeyDown}
     >

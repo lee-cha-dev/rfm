@@ -21,10 +21,12 @@ import {ASSETS} from './assets.js'
  * @property {{primary: readonly ClinicLink[], footer: readonly ClinicLink[], portal: ClinicLink}} navigation Shared links.
  * @property {{phone: {display: string, href: string}, address: {display: string, mapsQuery: string}}} contact Public contact details.
  * @property {{about: object, services: object, insurance: object, hours: object, faq: object, contact: object}} homeSections Home-page section copy and media choices.
- * @property {{about: object, faq: object, privacy: object}} pageContent Dedicated-route introduction and privacy-resource copy.
+ * @property {{about: object, plans: object, faq: object, privacy: object}} pageContent Dedicated-route introduction and privacy-resource copy.
  * @property {readonly ClinicHoursEntry[]} weeklyHours Seven daily schedule entries.
  * @property {readonly {id: string, label: string, items: readonly string[]}[]} services Service groups.
  * @property {readonly {name: string, currentlyAccepting: boolean}[]} insuranceCarriers Carrier names with current acceptance status.
+ * @property {{coverage: string, footnote: string, priceCadence: string, registrationFee: {summary: string, note: string}, terms: readonly {id: string, label: string, value: string}[], plans: readonly {id: string, name: string, audience: string, ages: string, price: string}[], groups: readonly {id: string, label: string, planIds: readonly string[]}[]}} membership Monthly membership plans and shared terms.
+ * @property {{eyebrow: string, heading: string, lede: string, lists: readonly {id: string, label: string, note: string, items: readonly string[]}[], notesLabel: string, notes: readonly {id: string, title: string, points: readonly string[]}[]}} membershipAgreement Patient-facing summary of the signed membership agreement.
  * @property {readonly {id: string, question: string, answer: string}[]} faqs Patient questions.
  * @property {readonly {id: string, label: string, faqIds: readonly string[]}[]} faqCategories Patient-question groups.
  * @property {{reviewDate: string, fields: Record<string, 'confirmed'|'unresolved'>}} verification Owner-review state for release-sensitive content.
@@ -45,10 +47,11 @@ export const VERIFICATION_FIELDS = [
 ]
 
 const ABOUT_LINK = {id: 'about', label: 'About', href: '/about'}
+const PLANS_LINK = {id: 'plans', label: 'Plans', href: '/plans'}
 const FAQ_LINK = {id: 'faq', label: 'FAQ', href: '/faq'}
 const PRIVACY_LINK = {id: 'privacy', label: 'Privacy', href: '/privacy'}
 
-const PRIMARY_NAVIGATION = [ABOUT_LINK, FAQ_LINK, PRIVACY_LINK]
+const PRIMARY_NAVIGATION = [ABOUT_LINK, PLANS_LINK, FAQ_LINK, PRIVACY_LINK]
 
 const PORTAL_LINK = {
     id: 'portal',
@@ -67,6 +70,7 @@ const DEFAULTS = {
         primary: PRIMARY_NAVIGATION,
         footer: [
             ABOUT_LINK,
+            PLANS_LINK,
             FAQ_LINK,
             PRIVACY_LINK,
             PORTAL_LINK,
@@ -119,6 +123,12 @@ const DEFAULTS = {
             lede: "Don't see yours? Call the office and we'll verify your coverage before you book.",
             matrixLabel: 'Accepted Insurances',
             matrixNote: 'Coverage varies by plan',
+            membership: {
+                kicker: 'No insurance? High deductible?',
+                title: 'Become a member.',
+                action: 'See plans',
+                href: '/plans',
+            },
         },
         hours: {
             eyebrow: 'Hours & location',
@@ -205,6 +215,13 @@ const DEFAULTS = {
                     },
                 ],
             },
+        },
+        plans: {
+            eyebrow: 'Membership plans',
+            heading: 'Simple plans. Upfront pricing.',
+            headingEmphasis: 'Upfront pricing.',
+            lede: 'Choose the monthly membership that fits your household.'
+                + ' Every plan has one flat monthly fee and a one time $10 per person registration fee.',
         },
         faq: {
             eyebrow: 'Patient questions',
@@ -313,6 +330,115 @@ const DEFAULTS = {
         {name: 'UnitedHealthcare', currentlyAccepting: true},
         {name: 'Blue Cross Blue Shield', currentlyAccepting: true},
     ],
+    membership: {
+        // Source: active plans in the clinic's Tebra payment-subscription screen.
+        // Wording below follows the Direct Healthcare Membership Agreement, version 1.0.
+        coverage: 'Your monthly fee covers primary care provided by Ro’s Family Medicine,'
+            + ' with no copay and no per-visit charge.',
+        footnote: '*Plan C covers parents up to age 64 and dependent children ages 5-25.'
+            + ' Children under 5 are considered on a case by case basis.',
+        priceCadence: '/ month',
+        registrationFee: {
+            summary: 'One time $10 per person registration fee',
+            note: 'Each plan adds a one time $10 per person registration fee.',
+        },
+        terms: [
+            {id: 'monthly-fee', label: 'Monthly fee', value: 'Billed every 1 month'},
+            {id: 'registration-fee', label: 'Registration fee', value: 'One time $10 per person'},
+            {id: 'membership', label: 'Membership', value: 'Ongoing'},
+        ],
+        plans: [
+            {id: 'plan-a', name: 'Plan A', audience: 'Individual', ages: 'Age 18-64', price: '$80'},
+            {id: 'plan-aa', name: 'Plan AA', audience: '2 Members', ages: 'Age 18-64', price: '$150'},
+            {id: 'plan-b', name: 'Plan B', audience: 'Individual', ages: 'Age 65+', price: '$100'},
+            {id: 'plan-bb', name: 'Plan BB', audience: 'Individual +1', ages: 'Age 65+', price: '$190'},
+            {id: 'plan-c', name: 'Plan C', audience: 'Family', ages: '2 parents + dependents*', price: '$200'},
+        ],
+        groups: [
+            {id: 'ages-18-64', label: 'Ages 18-64', planIds: ['plan-a', 'plan-aa']},
+            {id: 'ages-65-plus', label: 'Ages 65+', planIds: ['plan-b', 'plan-bb']},
+            {id: 'family', label: 'Family', planIds: ['plan-c']},
+        ],
+    },
+    // Patient-facing summary of the Direct Healthcare Membership Agreement, version 1.0.
+    // Bracketed draft values in the agreement (notice-day counts, contact channels,
+    // and the in-office procedure list) are intentionally left out until confirmed.
+    membershipAgreement: {
+        eyebrow: 'Membership at a glance',
+        heading: 'What Your Plan Covers',
+        lede: 'This is the short version of the Membership Agreement you sign when you enroll.'
+            + ' The agreement itself has the full terms.',
+        lists: [
+            {
+                id: 'included',
+                label: 'Included in the monthly fee',
+                note: 'No copay, no per-visit charge',
+                items: [
+                    'Office or telehealth visits for acute illness, injury, and chronic condition management',
+                    'Same-day or next-day appointments when available',
+                    'Preventive visits and wellness exams',
+                    'Direct communication with your care team',
+                    'Common in-office testing: flu, COVID, strep, pregnancy, glucose, urinalysis, and HgbA1c',
+                    'In-office procedures',
+                    'Giving in-office medications when clinically appropriate (the medication itself is charged separately)',
+                    'Care coordination and referrals',
+                ],
+            },
+            {
+                id: 'separate',
+                label: 'Charged separately',
+                note: 'Not part of the monthly fee',
+                items: [
+                    'Medications and injectable drugs given in the office. We tell you the price before giving any medication',
+                    'Laboratory tests, imaging, and pathology, at prices we give you before the service',
+                    'X-rays and readings, with the price given beforehand',
+                    'Vaccines, charged at cost if available in the clinic',
+                    'Prescriptions filled at outside pharmacies',
+                    'Specialist care, hospital care, surgery, and therapy',
+                    'Emergency and urgent care outside our clinic',
+                ],
+            },
+        ],
+        notesLabel: 'Need to know',
+        notes: [
+            {
+                id: 'not-insurance',
+                title: 'This is not health insurance',
+                points: [
+                    'A membership is not health insurance and does not meet any individual health insurance mandate that may be required by federal law.',
+                    'We do not bill your insurance for anything covered by the monthly fee or charged to you under the agreement.',
+                    'Keep health insurance or another plan for hospital, specialist, emergency, and other care the membership does not cover.',
+                ],
+            },
+            {
+                id: 'medicare-medicaid',
+                title: 'Not available with Medicare or Medicaid',
+                points: [
+                    'Membership is currently not available to anyone enrolled in Medicare or Medicaid, including children’s Medicaid coverage such as ARKids First.',
+                    'Tell us in writing if an enrolled person later joins Medicare or Medicaid. We may end that person’s membership.',
+                    'The clinic continues to see Medicare and Medicaid patients under their coverage in the usual way.',
+                ],
+            },
+            {
+                id: 'billing-cancelling',
+                title: 'Billing and cancelling',
+                points: [
+                    'Monthly fees are due on the 1st of each month by electronic withdrawal, and the membership continues month to month.',
+                    'You or the clinic may end it in writing, at any time or after a notice period of up to 30 days, with no cancellation or early termination fee.',
+                    'The $10 registration fee is not refunded. Fees paid for a period after the end date are refunded.',
+                    'We may change the monthly fee only with advance written notice.',
+                ],
+            },
+            {
+                id: 'emergencies',
+                title: 'Primary care only',
+                points: [
+                    'The membership is for primary care and is not intended to cover emergencies.',
+                    'In an emergency, call 911 or go to the nearest emergency room.',
+                ],
+            },
+        ],
+    },
     faqs: [
         {
             id: 'new-patients',
@@ -480,6 +606,9 @@ export function validateClinicConfig(candidate) {
     if (!isText(config.homeSections?.insurance?.matrixLabel) || !isText(config.homeSections?.insurance?.matrixNote)) {
         issues.push('homeSections.insurance must contain matrix labels')
     }
+    if (!['kicker', 'title', 'action', 'href'].every((field) => isText(config.homeSections?.insurance?.membership?.[field]))) {
+        issues.push('homeSections.insurance.membership must contain complete call-to-action copy')
+    }
 
     const hoursSection = config.homeSections?.hours
     if (!['eyebrow', 'heading', 'body', 'scheduleLabel', 'scheduleNote', 'directionsLabel', 'contactLabel'].every((field) => isText(hoursSection?.[field]))) {
@@ -496,7 +625,7 @@ export function validateClinicConfig(candidate) {
         issues.push('homeSections.contact must contain complete contact copy')
     }
 
-    for (const pageName of ['about', 'faq']) {
+    for (const pageName of ['about', 'plans', 'faq']) {
         const page = config.pageContent?.[pageName]
         if (!['eyebrow', 'heading', 'lede'].every((field) => isText(page?.[field]))) {
             issues.push(`pageContent.${pageName} must contain complete introduction copy`)
@@ -544,6 +673,46 @@ export function validateClinicConfig(candidate) {
         && config.insuranceCarriers.length > 0
         && config.insuranceCarriers.every((c) => isText(c?.name) && typeof c?.currentlyAccepting === 'boolean')
     if (!validCarriers) issues.push('insuranceCarriers must contain entries with name and currentlyAccepting')
+
+    const membership = config.membership
+    const planIds = new Set(Array.isArray(membership?.plans) ? membership.plans.map((plan) => plan?.id) : [])
+    const groupedPlanIds = Array.isArray(membership?.groups)
+        ? membership.groups.flatMap((group) => group?.planIds ?? [])
+        : []
+    const validMembership = isText(membership?.coverage)
+        && isText(membership?.priceCadence)
+        && isText(membership?.registrationFee?.summary)
+        && isText(membership?.registrationFee?.note)
+        && Array.isArray(membership?.terms)
+        && membership.terms.length > 0
+        && membership.terms.every((term) => isText(term?.id) && isText(term?.label) && isText(term?.value))
+        && planIds.size > 0
+        && membership.plans.every((plan) => (
+            ['id', 'name', 'audience', 'ages', 'price'].every((field) => isText(plan?.[field]))
+        ))
+        && Array.isArray(membership?.groups)
+        && membership.groups.every((group) => (
+            isText(group?.id) && isText(group?.label) && Array.isArray(group?.planIds) && group.planIds.length > 0
+        ))
+        && groupedPlanIds.length === planIds.size
+        && groupedPlanIds.every((planId) => planIds.has(planId))
+    if (!validMembership) issues.push('membership must contain valid plans grouped exactly once')
+
+    const agreement = config.membershipAgreement
+    const validAgreement = ['eyebrow', 'heading', 'lede', 'notesLabel'].every((field) => isText(agreement?.[field]))
+        && Array.isArray(agreement?.lists)
+        && agreement.lists.length > 0
+        && agreement.lists.every((list) => (
+            ['id', 'label', 'note'].every((field) => isText(list?.[field]))
+            && Array.isArray(list?.items) && list.items.length > 0 && list.items.every(isText)
+        ))
+        && Array.isArray(agreement?.notes)
+        && agreement.notes.length > 0
+        && agreement.notes.every((note) => (
+            isText(note?.id) && isText(note?.title)
+            && Array.isArray(note?.points) && note.points.length > 0 && note.points.every(isText)
+        ))
+    if (!validAgreement) issues.push('membershipAgreement must contain complete coverage lists and notes')
 
     const validFaqs = Array.isArray(config.faqs)
         && config.faqs.length > 0

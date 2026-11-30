@@ -5,6 +5,7 @@ import AboutPage from './interfaces/AboutPage.jsx'
 import ErrorPage from './interfaces/ErrorPage.jsx'
 import FaqPage from './interfaces/FaqPage.jsx'
 import HomePage from './interfaces/HomePage.jsx'
+import PlansPage from './interfaces/PlansPage.jsx'
 import PrivacyPage from './interfaces/PrivacyPage.jsx'
 
 /**
@@ -23,6 +24,7 @@ function App() {
       <Route element={<SiteLayout />}>
         <Route index element={<HomePage />} />
         <Route path={ROUTES.about} element={<AboutPage />} />
+        <Route path={ROUTES.plans} element={<PlansPage />} />
         <Route path={ROUTES.faq} element={<FaqPage />} />
         <Route path={ROUTES.privacy} element={<PrivacyPage />} />
         <Route path={ROUTES.notFound} element={<ErrorPage error={404} />} />
