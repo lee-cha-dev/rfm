@@ -91,7 +91,7 @@ const DEFAULTS = {
             lede: 'The appointment begins with listening.'
                 + ' Tell us what changed, what you have tried, what worries you,'
                 + ' and what you need from the visit.',
-            body: 'A Family clinic works best when care builds over time.'
+            body: 'A family clinic works best when care builds over time.'
                 + ' Seeing the same clinic for a wellness visit or a stubborn cough'
                 + ' helps put today’s concern in context.'
                 + ' So do the questions that come up between visits.',
@@ -162,7 +162,7 @@ const DEFAULTS = {
             lede: 'We give each patient time to be heard and explain their care in simple terms.',
             mission: {
                 heading: 'Mission Statement',
-                body: 'Ro’s Family Clinic provides fast, accessible, and affordable family Clinic'
+                body: 'Ro’s Family Clinic provides fast, accessible, and affordable family clinic'
                     + ' care through a transparent, patient-first model.'
                     + ' We eliminate the barriers - financial, geographic, and administrative —'
                     + ' that prevent Arkansans from getting the care they need,'
