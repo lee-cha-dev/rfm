@@ -30,14 +30,14 @@ export const ROUTE_DEFINITIONS = Object.freeze([
     id: 'home',
     path: ROUTES.home,
     title: '',
-    description: "Ro's Family Medicine provides primary care in Fayetteville, AR, including wellness visits, sick visits, and chronic condition management. Call to schedule.",
+    description: "Ro's Family Clinic provides primary care in Fayetteville, AR, including wellness visits, sick visits, and chronic condition management. Call to schedule.",
     indexable: true,
   }),
   Object.freeze({
     id: 'about',
     path: ROUTES.about,
     title: 'About',
-    description: "Meet the provider behind Ro's Family Medicine in Fayetteville, AR, and learn about our approach to personal primary care for individuals and families.",
+    description: "Meet the provider behind Ro's Family Clinic in Fayetteville, AR, and learn about our approach to personal primary care for individuals and families.",
     indexable: true,
   }),
   Object.freeze({
@@ -51,14 +51,14 @@ export const ROUTE_DEFINITIONS = Object.freeze([
     id: 'faq',
     path: ROUTES.faq,
     title: 'Frequently Asked Questions',
-    description: "Find answers from Ro's Family Medicine about new patients, first visits, insurance, the patient portal, prescription refills, and test results.",
+    description: "Find answers from Ro's Family Clinic about new patients, first visits, insurance, the patient portal, prescription refills, and test results.",
     indexable: true,
   }),
   Object.freeze({
     id: 'privacy',
     path: ROUTES.privacy,
     title: 'Privacy',
-    description: "Read privacy information from Ro's Family Medicine, with links to Tebra patient-portal terms, security resources, and HIPAA notice guidance.",
+    description: "Read privacy information from Ro's Family Clinic, with links to Tebra patient-portal terms, security resources, and HIPAA notice guidance.",
     indexable: true,
   }),
 ])

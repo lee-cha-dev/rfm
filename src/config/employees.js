@@ -25,7 +25,7 @@ export const EMPLOYEES = Object.freeze([
     photo: ASSETS.photos.roHenry,
     photoAlt: 'Ro Henry smiling with a chicken perched on her shoulder',
     biography: Object.freeze([
-      'Ro Henry is the provider behind Ro\u2019s Family Medicine. ' +
+      'Ro Henry is the provider behind Ro\u2019s Family Clinic. ' +
       'She listens before reaching for an answer, explains what she sees in plain language, ' +
       'and leaves room for the details that can change a visit.',
       'The bright red scrubs and the chicken on her shoulder probably tell you something useful about Ro, too. ' +

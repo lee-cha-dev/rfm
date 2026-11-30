@@ -43,7 +43,7 @@ function ServicesSection({ clinic, headingLevel = 2 }) {
           </Layout>
           <List
             items={groups}
-            ariaLabel="Family medicine services grouped by type"
+            ariaLabel="Our Family clinic services grouped by type"
             className="services-section__directory"
           />
         </Layout>
