@@ -43,11 +43,11 @@ afterEach(() => {
 })
 
 describe('navigation', () => {
-  it('places Blog between About and FAQ in the primary navigation', () => {
+  it('places Plans and Blog between About and FAQ in the primary navigation', () => {
     renderApp('/')
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
     const labels = within(nav).getAllByRole('link').map((link) => link.textContent)
-    expect(labels.slice(0, 4)).toEqual(['About', 'Blog', 'FAQ', 'Privacy'])
+    expect(labels.slice(0, 5)).toEqual(['About', 'Plans', 'Blog', 'FAQ', 'Privacy'])
   })
 })
 

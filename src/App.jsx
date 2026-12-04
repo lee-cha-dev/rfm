@@ -15,6 +15,7 @@ import BlogPostPage from './interfaces/BlogPostPage.jsx'
 import ErrorPage from './interfaces/ErrorPage.jsx'
 import FaqPage from './interfaces/FaqPage.jsx'
 import HomePage from './interfaces/HomePage.jsx'
+import PlansPage from './interfaces/PlansPage.jsx'
 import PrivacyPage from './interfaces/PrivacyPage.jsx'
 
 // The post editor (and its rich-text engine) loads only when an author opens it,
@@ -41,6 +42,7 @@ function App() {
       <Route element={<SiteLayout />}>
         <Route index element={<HomePage />} />
         <Route path={ROUTES.about} element={<AboutPage />} />
+        <Route path={ROUTES.plans} element={<PlansPage />} />
         <Route path={ROUTES.blog} element={<BlogPage />} />
         <Route path={ROUTES.blogPost} element={<BlogPostPage />} />
         <Route path={ROUTES.admin} element={<AdminPage />}>

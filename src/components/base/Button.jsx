@@ -13,11 +13,11 @@ import './Button.css'
  * @param {boolean} [props.disabled] Whether interaction is unavailable.
  * @param {string} [props.ariaLabel] An accessible name for icon-only controls.
  * @param {boolean} [props.ariaExpanded] A controlled-region state.
+ * @param {boolean} [props.ariaPressed] A toggle-button selection state.
  * @param {string} [props.ariaControls] The controlled region identifier.
  * @param {(event: import('react').KeyboardEvent<HTMLButtonElement>) => void} [props.onKeyDown] A keyboard handler.
  * @param {import('react').Ref<HTMLButtonElement>} [props.elementRef] An optional native-button ref.
  * @param {string} [props.ariaDescribedby] An optional description identifier.
- * @param {boolean} [props.ariaPressed] A toggle-button state.
  * @param {string} [props.className] An optional composition class.
  * @returns {import('react').JSX.Element} A native button.
  * @author Lee Charles
@@ -32,11 +32,11 @@ function Button({
   disabled = false,
   ariaLabel,
   ariaExpanded,
+  ariaPressed,
   ariaControls,
   onKeyDown,
   elementRef,
   ariaDescribedby,
-  ariaPressed,
   className = '',
 }) {
   const supportedVariants = ['primary', 'ghost', 'menu', 'text']
@@ -52,9 +52,9 @@ function Button({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
+      aria-pressed={ariaPressed}
       aria-controls={ariaControls}
       aria-describedby={ariaDescribedby}
-      aria-pressed={ariaPressed}
       onKeyDown={onKeyDown}
     >
       {children}
