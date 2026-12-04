@@ -206,29 +206,33 @@ function AdminPostList({ posts, recentPosts, onPostsChange, onForget, onSessionE
                     ) : null}
                   </Layout>
                 </Layout>
-                <Layout variant="actions" className="admin-post-list__actions">
-                  <RouteLink to={adminEditPostPath(post.id)} variant="ghost" ariaLabel={`Edit ${post.title}`}>Edit</RouteLink>
-                  <Button
-                    variant="ghost"
-                    ariaLabel={`Download ${post.title} as a Word document`}
-                    disabled={downloading === post.id}
-                    onClick={() => download(post)}
-                  >
-                    {downloading === post.id ? 'Preparing…' : 'Download'}
-                  </Button>
-                  {stateOf(post) === 'live' ? (
-                    <>
-                      <RouteLink to={blogPostPath(post.slug)} variant="text" ariaLabel={`View ${post.title} on the blog`}>View</RouteLink>
-                      <Button variant="text" ariaLabel={`Hide ${post.title} from the blog`} onClick={() => setConfirm({ kind: 'hide', post })}>Hide</Button>
-                    </>
-                  ) : null}
-                  {stateOf(post) === 'hidden' ? (
-                    <Button variant="text" ariaLabel={`Show ${post.title} on the blog`} onClick={() => setConfirm({ kind: 'show', post })}>Show on blog</Button>
-                  ) : null}
+                <Layout variant="actions" className="admin-post-list__actions" ariaLabel={`Actions for ${post.title}`}>
+                  <Layout variant="row" className="admin-post-list__action-group">
+                    <RouteLink to={adminEditPostPath(post.id)} variant="ghost" className="admin-post-list__action" ariaLabel={`Edit ${post.title}`}>Edit</RouteLink>
+                    {stateOf(post) === 'live' ? (
+                      <RouteLink to={blogPostPath(post.slug)} variant="ghost" className="admin-post-list__action" ariaLabel={`View ${post.title} on the blog`}>View</RouteLink>
+                    ) : null}
+                    <Button
+                      variant="ghost"
+                      className="admin-post-list__action"
+                      ariaLabel={`Download ${post.title} as a Word document`}
+                      disabled={downloading === post.id}
+                      onClick={() => download(post)}
+                    >
+                      {downloading === post.id ? 'Preparing…' : 'Download'}
+                    </Button>
+                  </Layout>
                   {post.status === 'published' ? (
-                    <Button variant="text" ariaLabel={`Move ${post.title} to drafts`} onClick={() => setConfirm({ kind: 'unpublish', post })}>Move to drafts</Button>
+                    <Layout variant="row" className="admin-post-list__action-group admin-post-list__action-group--visibility">
+                      {stateOf(post) === 'live' ? (
+                        <Button variant="ghost" className="admin-post-list__action" ariaLabel={`Hide ${post.title} from the blog`} onClick={() => setConfirm({ kind: 'hide', post })}>Hide</Button>
+                      ) : (
+                        <Button variant="ghost" className="admin-post-list__action" ariaLabel={`Show ${post.title} on the blog`} onClick={() => setConfirm({ kind: 'show', post })}>Show on blog</Button>
+                      )}
+                      <Button variant="ghost" className="admin-post-list__action" ariaLabel={`Move ${post.title} to drafts`} onClick={() => setConfirm({ kind: 'unpublish', post })}>Move to drafts</Button>
+                    </Layout>
                   ) : null}
-                  <Button variant="text" className="admin-danger" ariaLabel={`Delete ${post.title}`} onClick={() => setConfirm({ kind: 'delete', post })}>Delete</Button>
+                  <Button variant="ghost" className="admin-post-list__action admin-post-list__action--delete admin-danger" ariaLabel={`Delete ${post.title}`} onClick={() => setConfirm({ kind: 'delete', post })}>Delete</Button>
                 </Layout>
               </Article>
             ))}
