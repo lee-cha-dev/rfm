@@ -1,0 +1,71 @@
+import InteriorPageHeader from './InteriorPageHeader.jsx'
+import { Article, Heading, Layout, RichText, RouteLink, Section, Shell, Text, Time } from './base/index.js'
+import { ROUTES } from '../config/routes.js'
+import { formatPostDate } from '../utils/blogFilters.js'
+import './BlogPostArticle.css'
+
+/**
+ * Renders one published blog post: the shared interior-page header with the
+ * byline, the formatted body, and links back to the post's categories and to
+ * the blog index.
+ *
+ * @param {object} props The article properties.
+ * @param {object} props.post The full published post from the blog API.
+ * @returns {import('react').JSX.Element} The blog post.
+ * @author Lee Charles
+ * @since 20261203
+ * @company Lazy Software
+ */
+function BlogPostArticle({ post }) {
+  const eyebrow = post.tags.length > 0 ? post.tags.map((tag) => tag.name).join(' · ') : 'Clinic blog'
+  const wasUpdated = post.updatedAt && post.publishedAt
+    && formatPostDate(post.updatedAt) !== formatPostDate(post.publishedAt)
+
+  return (
+    <Article ariaLabelledby="interior-page-heading" className="blog-post-article">
+      <InteriorPageHeader eyebrow={eyebrow} heading={post.title} lede={post.summary}>
+        <Layout variant="row" className="blog-post-article__byline">
+          <Text as="span" variant="note">By {post.author.displayName}</Text>
+          <Text as="span" variant="note">
+            <Time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt)}</Time>
+          </Text>
+          <Text as="span" variant="note">{post.readingMinutes} min read</Text>
+        </Layout>
+      </InteriorPageHeader>
+
+      <Section className="blog-post-article__content" ariaLabel="Post content">
+        <Shell className="blog-post-article__shell">
+          <RichText document={post.content} />
+
+          {wasUpdated ? (
+            <Text variant="note" className="blog-post-article__updated">
+              Updated <Time dateTime={post.updatedAt}>{formatPostDate(post.updatedAt)}</Time>
+            </Text>
+          ) : null}
+
+          <Layout className="blog-post-article__footer">
+            {post.tags.length > 0 ? (
+              <Layout className="blog-post-article__categories">
+                <Heading level={2} className="blog-post-article__footer-heading">Filed under</Heading>
+                <Layout variant="actions">
+                  {post.tags.map((tag) => (
+                    <RouteLink
+                      key={tag.slug}
+                      to={`${ROUTES.blog}?category=${encodeURIComponent(tag.slug)}`}
+                      className="blog-post-article__category"
+                    >
+                      {tag.name}
+                    </RouteLink>
+                  ))}
+                </Layout>
+              </Layout>
+            ) : null}
+            <RouteLink to={ROUTES.blog} variant="ghost">Back to all posts</RouteLink>
+          </Layout>
+        </Shell>
+      </Section>
+    </Article>
+  )
+}
+
+export default BlogPostArticle

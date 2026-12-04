@@ -5,14 +5,27 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "wrangler dev --port 8788",
+    "db:migrate:local": "wrangler d1 migrations apply rfm-blog --local",
+    "db:migrate:remote": "wrangler d1 migrations apply rfm-blog --remote",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "preview:pages": "npm run build && wrangler dev --port 8788",
     "test": "vitest run",
     "test:routes": "vitest run src/tests/Routing.test.jsx src/tests/AccessibilityBaseline.test.jsx",
-    "verify": "npm run lint && npm test && npm run build"
+    "verify": "npm run lint && npm test && npm run build",
+    "test:api": "vitest run tests/functions"
   },
   "dependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-text-align": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "docx": "9.16.2",
+    "fflate": "0.8.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-router": "8.3.1"
@@ -30,6 +43,7 @@
     "globals": "^16.0.0",
     "jsdom": "29.1.1",
     "vite": "6.4.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.11",
+    "wrangler": "^4.171.0"
   }
 }

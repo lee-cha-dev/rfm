@@ -222,3 +222,30 @@ export const ERROR_CODES = {
         message: "An unexpected error occurred. Please try again or contact support if the problem persists.",
     },
 };
+
+/**
+ * Patient- and author-safe messages for blog and blog-admin request failures.
+ * API responses carry a stable error code; the client maps known codes here
+ * and falls back to ERROR_CODES by HTTP status.
+ *
+ * @type {Readonly<Record<string, string>>}
+ * @author Lee Charles
+ * @since 20261203
+ * @company Lazy Software
+ */
+export const BLOG_ERROR_MESSAGES = Object.freeze({
+    network: 'We could not reach the blog service. Check your connection and try again.',
+    blogUnavailable: 'The blog is temporarily unavailable. Please try again shortly.',
+    postNotFound: 'This post could not be found. It may have been moved or unpublished.',
+    not_authorized: 'This Google account is not authorized to manage the blog. Sign-in is limited to approved clinic administrators and authors.',
+    not_signed_in: 'Your session has ended. Please sign in again.',
+    invalid_credential: 'Google sign-in could not be verified. Please try again.',
+    google_keys_unavailable: 'Google sign-in could not be verified right now. Please try again.',
+    cancelled: 'Sign-in was cancelled. Choose a Google account to continue.',
+    expired: 'That sign-in attempt expired or was started in another tab. Please try again.',
+    auth_not_configured: 'Administrator sign-in is not configured on this server yet.',
+    database_not_configured: 'The blog database is not configured on this server yet.',
+    validation_failed: 'Please correct the highlighted fields.',
+    slug_taken: 'Another post already uses this URL slug.',
+    tag_taken: 'A category with this name already exists.',
+});

@@ -11,17 +11,18 @@ import './Layout.css'
  * @param {string} [props.className] An optional composition class.
  * @param {string} [props.id] An optional anchor identifier.
  * @param {string} [props.ariaLabel] An accessible label for a meaningful group.
+ * @param {import('react').Ref<HTMLDivElement>} [props.elementRef] An optional native-element ref, used when a third-party script must render into the group.
  * @returns {import('react').JSX.Element} A native layout grouping.
  * @author Lee Charles
  * @since 20260902
  * @company Lazy Software
  */
-export function Layout({ children, variant = 'block', className = '', id, ariaLabel }) {
+export function Layout({ children, variant = 'block', className = '', id, ariaLabel, elementRef }) {
   const supportedVariants = ['block', 'row', 'grid', 'stack', 'actions']
   const safeVariant = supportedVariants.includes(variant) ? variant : 'block'
   const classes = ['layout', `layout--${safeVariant}`, className].filter(Boolean).join(' ')
 
-  return <div className={classes} id={id} role={ariaLabel ? 'group' : undefined} aria-label={ariaLabel}>{children}</div>
+  return <div ref={elementRef} className={classes} id={id} role={ariaLabel ? 'group' : undefined} aria-label={ariaLabel}>{children}</div>
 }
 
 /**

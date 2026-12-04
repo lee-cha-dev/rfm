@@ -16,10 +16,7 @@ boundary's own render and lifecycle code. Those failures must be handled at
 their local owner if those capabilities are introduced later.
 
 Vite development and preview servers provide history fallback to `index.html`.
-The copied `public/_redirects` rule preserves the same behavior on compatible
-static deployment targets by rewriting all direct route requests to the built
-application entry point. The temporary GitHub Pages workflow instead copies the
-built entry point to `404.html`, allowing direct routes to boot React Router on
-a host without configurable rewrites. Any other eventual host must receive the
-equivalent SPA fallback as part of its separately authorized deployment
-workflow.
+In production, the Cloudflare Worker serves `index.html` for any path that is not a
+built file or an `/api` Function (its single-page-application behavior when the
+build has no top-level `404.html`), so direct route requests boot React Router.
+Do not add a `404.html` to the build output, or that fallback turns off.

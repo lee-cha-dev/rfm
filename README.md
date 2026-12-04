@@ -5,7 +5,9 @@ The routed home experience includes the responsive site header and
 mobile navigation, first-viewport hero, live clinic-hours status, contact
 shortcuts, platform-aware directions, practice story, grouped services, and
 accepted-insurance matrix on top of the shared foundation. Dedicated About,
-FAQ, and Privacy routes reuse that same clinic content. Services and Hours &
+Blog, FAQ, and Privacy routes reuse that same clinic content. The Blog is backed
+by a Cloudflare Worker and a Cloudflare D1 (SQLite) database, with an
+administrators-only editor at `/admin` (see [Blog and admin](#blog-and-admin)). Services and Hours &
 Location stay on Home, where patients can reach them without opening redundant
 pages. The home page keeps a short FAQ preview and a responsive clinic-contact
 panel with direct phone and secure Patient Portal links. React Router 8 supplies
@@ -28,6 +30,13 @@ npm run test:routes
 npm run build
 npm run verify
 npm run preview
+
+# Blog API and database (Cloudflare Worker + D1)
+npm run dev:api            # Worker (API + built site) + local D1 on http://127.0.0.1:8788
+npm run db:migrate:local   # apply migrations/ to the local D1 database
+npm run db:migrate:remote  # production D1; CI runs this on every merge to master
+npm run test:api           # API tests only
+npm run preview:pages      # production build served by the Worker locally
 ```
 
 `npm run dev` starts the development server. `npm run build` creates the
@@ -36,24 +45,19 @@ Use `npm ci` for a lockfile-exact clean install. `npm run test:routes` is the
 focused route, metadata, and accessibility smoke suite; `npm run verify` runs
 the complete lint, test, and production-build gate.
 
-## Temporary GitHub Pages deployment
+## Deployment
 
-The workflow in `.github/workflows/deploy-pages.yml` runs the lint, test, and
-production-build gates on Ubuntu, then deploys `dist` to GitHub Pages. It runs
-after every push to `master` and can also be started manually from the Actions
-tab. Vite receives the Pages base path from GitHub, so the same workflow works
-with the default project URL without hard-coding the repository owner or name.
+Merging into `master` is the whole release process. The workflow in
+`.github/workflows/deploy-pages.yml` runs lint, tests, and the production
+build; then applies any new files in `migrations/` to the production D1
+database; then deploys `dist` and the `functions/` API to the `rfm`
+Cloudflare Worker. A
+failure at any step stops the ones after it. Nothing runs for pull requests
+or other branches. The workflow can also be started manually from the Actions
+tab.
 
-Before the first deployment, open the GitHub repository's **Settings > Pages**
-screen and select **GitHub Actions** under **Build and deployment > Source**.
-Then push `master`, or run **CI and deploy to GitHub Pages** from the Actions
-tab. The completed deployment job displays the temporary site URL; for this
-repository it is expected to be `https://lee-cha-dev.github.io/rfm/`.
-
-The workflow copies the built entry point to `404.html` because GitHub Pages
-does not support SPA rewrite rules. This lets bookmarked and refreshed routes
-such as `/rfm/about` boot React Router correctly. No custom domain, `CNAME`,
-server, secret, or self-hosted Ubuntu instance is required.
+One-time setup of the database, the Worker, and the secrets is in
+[`docs/planning/setup_d1.md`](docs/planning/setup_d1.md).
 
 ## Source architecture
 
@@ -80,8 +84,10 @@ main.jsx -> BrowserRouter/ErrorBoundary -> App routes -> SiteLayout -> interface
 Components and files use PascalCase (`HomePage.jsx`, `Page.jsx`), hooks use a
 `use` prefix, and utilities/configuration use descriptive camelCase names.
 Styles use component-prefixed BEM-like classes. Native markup, inline styles,
-component libraries, backend scaffolding, and duplicated clinic literals are
-outside this architecture.
+component libraries, and duplicated clinic literals are outside this
+architecture. The only server code is the blog API in `functions/` (Cloudflare
+Pages Functions), its SQL migrations in `migrations/`, and slug rules shared
+with the browser in `shared/`.
 
 The required documentation signature and a complete example live in
 [`docs/jsdoc-template.md`](docs/jsdoc-template.md).
@@ -104,7 +110,8 @@ telephone, email, select, and textarea fields.
 ## Routing and failure recovery
 
 `src/config/routes.js` owns the paths and provisional metadata for `/`, `/about`,
-`/faq`, and `/privacy`, plus the wildcard route.
+`/blog`, `/blog/:slug`, `/faq`, `/privacy`, the `noindex` admin routes under
+`/admin`, and the wildcard route.
 `SiteLayout` keeps the header, focusable main outlet, and footer mounted across
 client-side route changes. The shared interior-page header gives every dedicated
 route one level-one heading. Header navigation contains page routes only and
@@ -262,5 +269,212 @@ and external destinations.
 - React is pinned to 19.2.8 and Vite to 6.4.3. Vite remains on major version 6
   to honor the supplied scaffold while using the latest stable 6.x release.
 - Vitest, Testing Library, jest-dom, and jsdom are the only test additions.
-- No component library, backend, network data layer, or POC runtime dependency
-  is included.
+- No component library or POC runtime dependency is included, with one
+  deliberate exception: the blog editor uses TipTap 3 (ProseMirror), pinned to
+  3.35.1 and code-split so only authors who open the editor download it
+  (about 139 KB gzipped). Wrangler is the only other development addition; the
+  blog API has no runtime dependencies beyond the Workers platform.
+
+## Blog and admin
+
+### What readers get
+
+`/blog` opens with the newest post, the next four as **Recent posts**, and
+**All posts** in pages of the configured size (*Show more posts*). The search
+box and category checkboxes sit at the top of the page: no box checked shows
+every post; one or more checked shows posts in **any** checked category; *Select
+all* and *Clear* are provided. Search matches every word against titles,
+summaries, category names, and author names. Filters are kept in the URL
+(`/blog?q=flu&category=seasonal-health`) so results can be shared and the Back
+button restores them. Posts live at `/blog/<category>/<title>` (for example
+`/blog/seasonal-health/flu-shots-are-here`) and render the stored document
+through React, never as HTML.
+
+### What authors get
+
+`/admin` is guarded on the server. Its left-hand navigation holds:
+
+- **New Blog**: a Word-style editor. The title and body share one writing page
+  that fills the center of the screen; publishing, categories, the optional
+  card summary, and delete sit in a sticky panel at the far right (below the
+  page on tablets and phones). No Markdown:
+  the toolbar offers text styles (Normal, Heading, Subheading, Small heading),
+  bold, italic, underline, strikethrough, bulleted and numbered lists, indent,
+  alignment, quotes, divider lines, links, and clear formatting. Pasting from
+  Word or Google Docs keeps headings, bold/italic/underline, alignment, links,
+  and bulleted/numbered lists (Word's list paragraphs are rebuilt as real
+  lists by `src/utils/wordPaste.js`). Familiar keys work: Ctrl/⌘+B/I/U,
+  Ctrl/⌘+Z/Y, Ctrl/⌘+K for links, Ctrl/⌘+S to save, Ctrl/⌘+Alt+1–3 for headings,
+  Tab/Shift+Tab to indent and nest lists, Enter in the title to start writing,
+  Ctrl/⌘+Shift+F (or the toolbar button) for **full screen**, and Esc then Tab
+  to leave the page. Full screen turns the editor into the whole window:
+  toolbar and Save on top, the page in the middle, word count and save status
+  at the bottom.
+- **Autosave in the browser**: every change is kept in this browser's local
+  storage (`src/utils/draftStore.js`) about half a second after typing stops,
+  and immediately when the tab is hidden or closed. A refresh, crash, or
+  accidental navigation never loses work: reopening the post (or the new
+  draft's `/admin/posts/new?draft=…` address) restores it with a notice and a
+  *Discard* option. The browser copy is cleared once the post is saved to the
+  server. Copies live only on the browser where they were written.
+- **Drafts**: an inbox of everything unpublished: drafts saved on the server,
+  new posts that so far exist only in this browser, and unsaved browser
+  changes to published posts. Rows open with a click; checkboxes (with
+  *Select all*) allow bulk deletion. Deleting a published post's row only
+  discards the browser changes; the live post stays.
+- **Web addresses** are generated, never typed: `<first category, alphabetically>/<title>`,
+  with `general` when no category is chosen (posts without a category are
+  filed under the protected **General** category). Duplicate titles get `-2`,
+  `-3`, and so on. The address follows the title while the post is a draft and
+  stays fixed once it is first published, so shared links keep working.
+- **Blogs**: every post (live, hidden, and drafts) with search, a status
+  filter, and *Recently opened* posts. Each row offers *Edit*, *Download* (a
+  Word `.docx` of the post as it is now, for backups; built in the browser by
+  `src/utils/postDocx.js`, which loads the `docx` library only on click),
+  *View* when live, *Hide* / *Show on blog*, and *Delete*.
+- **Confirmations**: anything that changes the public blog or removes work
+  asks first in the site's dialog style: *Publish* ("Publish to the
+  internet?", naming the web address), *Update live post* (including Ctrl+S
+  and full-screen Save on a live post), *Move to drafts*, *Hide*, *Show on
+  blog*, *Delete*, *Restore*, *Delete forever*, and *Empty*. Saving a draft is
+  never interrupted.
+- **Schedule layout**: on desktop the calendar and the scheduling panel fill
+  the window below the page title (to 16px above its bottom edge), so a whole
+  month fits on screen; month rows share the height and each day shows as
+  many posts as fit, with "+N more". In the panel only the draft list scrolls;
+  its "Not scheduled (A–Z)" and "Already scheduled (by date)" headings stay
+  pinned. Every inner scroll area hands off to the page at its end. Tablets
+  and phones stack the calendar and panel in normal page flow.
+- **Schedule**: a month/week/day calendar (Today, previous/next) showing
+  scheduled posts (purple) and published posts (gold; hidden ones muted) beside
+  a scheduling panel. Search and pick an unpublished draft, then set the date
+  and time in **Central Time** (America/Chicago, so CST in winter and CDT in
+  summer, matching Arkansas clocks). The date/time inputs and the calendar stay
+  in sync both ways: typing moves the calendar to that date, and clicking a day
+  (month) or half-hour slot (week/day) fills the inputs. A dashed preview shows
+  where the post will land. Clicking a scheduled post loads it to reschedule or
+  cancel; clicking a published post opens it. Scheduling, rescheduling, and
+  cancelling are confirmed first. Times are stored in UTC
+  (`shared/centralTime.js` converts, DST-safe). Because Pages has no scheduled
+  jobs, the API publishes due drafts at the start of every request, using the
+  scheduled time as the publish date, so the first visitor after that time
+  sees the post. Publishing a draft manually, or deleting it, clears its
+  schedule. Scheduled drafts show a *Scheduled* badge in Blogs, Drafts, and
+  the editor; Blogs has a *Scheduled* filter and a *Move to drafts* action
+  (unpublish) for published posts.
+- **Hide**: a published post can be hidden from the blog without deleting it;
+  it keeps its web address and first-publish date and can be shown again.
+- **Recently deleted**: deleting moves a post here for 30 days, where it can
+  be restored (published posts come back hidden, so nothing goes live again
+  without a choice) or deleted forever, singly, in bulk, or all at once. Posts
+  older than 30 days are removed automatically whenever the admin lists load
+  (Pages Functions have no scheduled jobs).
+- **Blog Settings**: create, rename, describe, and delete categories (with
+  usage counts); edit the public blog's eyebrow, heading, introduction, and
+  posts per page; edit your author byline.
+
+### Sign-in and access control
+
+Once signed in, the blog's footer strip shows **Admin page** (via
+`GET /api/auth/status`, which always answers 200) instead of *Admin sign-in*.
+
+Sign-in is restricted to blog administrators and authors, and the dialog says
+so before anyone continues. *Continue with Google* goes through the server:
+
+1. `GET /api/auth/google/start` stores a signed, 10-minute state/nonce cookie
+   and redirects to Google with `prompt=select_account`, so Google always shows
+   its account chooser, including **Use another account** to type an address.
+2. `GET /api/auth/google/callback` checks the state, exchanges the code for an
+   ID token using the client secret (server-side only), verifies the token's
+   signature, issuer, audience, expiry, nonce, and verified email, then checks
+   `ALLOWED_EMAILS`. Any other account is denied outright: no session and no
+   database record, and `/admin?signin=not_authorized` explains why.
+3. Allowed accounts get an 8-hour `HttpOnly; Secure; SameSite=Strict` session
+   cookie. Every admin request re-checks `ALLOWED_EMAILS`, so removing an
+   address revokes access on the next request. Writes also require JSON bodies
+   and a same-origin `Origin` header.
+
+### Database (D1, third normal form)
+
+`migrations/0001_blog_schema.sql` defines `authors`, `posts`, `tags`,
+`post_tags` (many-to-many), and a single-row `blog_settings`;
+`0002_general_category_and_post_paths.sql` seeds General and moves addresses
+to `category/title`; `0003_hidden_and_recently_deleted.sql` adds the nullable
+`hidden_at` and `deleted_at` columns; `0004_scheduled_publishing.sql` adds
+`scheduled_at`. Post bodies are stored as the editor's JSON document after
+the server rebuilds it from an allow-list (`functions/_lib/richText.js`), which
+drops scripts, styles, images, unknown elements, and unsafe links. Reading time
+and fallback summaries are derived, not stored. D1 enforces foreign keys; deleting
+a post or category removes its links. D1 is SQLite run by Cloudflare: one
+shared database for every visitor, with automatic point-in-time restore (Time
+Travel). Locally, Wrangler keeps it as a SQLite file under `.wrangler/state`.
+
+### Configuration
+
+| Name | Where | Purpose |
+| --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | secret | OAuth client ID (`….apps.googleusercontent.com`) |
+| `GOOGLE_OAUTH_KEY` | secret | OAuth client **secret** (`GOCSPX-…`); used only by the callback |
+| `ALLOWED_EMAILS` | secret | Comma-separated Google accounts allowed to sign in |
+| `SESSION_SECRET` | secret | 32+ random characters that sign session cookies |
+| `DB` | `wrangler.toml` | D1 binding to the `rfm-blog` database |
+
+Locally these come from `.env`; `.env`, `.dev.vars`, and
+`.wrangler/` are git-ignored. Generate a session secret with
+`node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`.
+If any secret is missing, sign-in fails closed with a "not configured" message.
+
+### Google Cloud setup (once)
+
+In Google Cloud Console, open **APIs & Services → Credentials**, edit the
+OAuth 2.0 **Web application** client, and add every origin you sign in from
+under **Authorized redirect URIs**:
+
+```text
+http://localhost:5173/api/auth/google/callback
+http://localhost:8788/api/auth/google/callback
+https://rosfamilyclinic.com/api/auth/google/callback
+```
+
+Use `localhost` (not `127.0.0.1`) in the browser so the URI matches. While the
+OAuth consent screen is in **Testing** status, Google also only lets listed
+test users through, so add the authors there or publish the consent screen.
+
+### Local development
+
+```bash
+npm ci
+# .env: add GOOGLE_CLIENT_ID, GOOGLE_OAUTH_KEY, ALLOWED_EMAILS, SESSION_SECRET
+npm run db:migrate:local
+npm run build            # once: `dev:api` serves ./dist alongside the API
+npm run dev:api          # terminal 1: API + local D1 on :8788
+npm run dev              # terminal 2: Vite on :5173, proxying /api to :8788
+```
+
+Open `http://localhost:5173/blog`. The proxy keeps the browser's host, so the
+OAuth redirect URI, cookies, and same-origin checks all use
+`http://localhost:5173`.
+
+### Cloudflare setup and deployment
+
+First-time setup (D1 database, Worker settings, secrets, and the GitHub Actions
+token) is a step-by-step walkthrough in
+[`docs/planning/setup_d1.md`](docs/planning/setup_d1.md).
+
+After that, production is never migrated or deployed by hand. Add schema
+changes as new numbered files in `migrations/`, try them with
+`npm run db:migrate:local`, and merge into `master`: the workflow applies them
+to production before it deploys the code that needs them. Never edit a
+migration that has already been merged; add a new file instead.
+
+### Tests
+
+`tests/functions` runs the real handlers and the real migration against an
+in-memory D1 stand-in built on Node's SQLite: Google token verification
+(signature, claims, nonce), the allow-list denial, session cookies,
+cross-site-request defenses, validation, atomic post and category updates, and
+draft privacy, document sanitizing, and generated web addresses. `src/tests`
+covers the Word paste cleaner (with real Word clipboard HTML), the live editor
+(pasting into TipTap, toolbar formatting), document rendering, filtering, the
+blog index, post pages, and the sign-in and admin flows.
+

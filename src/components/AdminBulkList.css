@@ -1,0 +1,132 @@
+.admin-bulk-list {
+  gap: var(--space-md);
+}
+
+.admin-bulk-list__empty {
+  justify-items: start;
+}
+
+.admin-bulk-list__empty .text {
+  margin: 0;
+}
+
+.admin-bulk-list__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  padding-bottom: var(--space-sm);
+  border-bottom: 2px solid var(--color-gold-400);
+}
+
+.admin-bulk-list__select-all label {
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+}
+
+.admin-bulk-list__count.text {
+  margin: 0;
+  font-weight: 700;
+}
+
+.admin-bulk-list__bulk {
+  margin-left: auto;
+}
+
+.admin-bulk-list__bulk .button,
+.admin-bulk-list__bulk .link--ghost {
+  min-height: 2.4rem;
+  padding: 0.4rem 0.9rem;
+}
+
+.admin-bulk-list__rows.list {
+  padding: 0;
+  list-style: none;
+}
+
+.admin-bulk-list__rows > li {
+  border-bottom: var(--border-standard);
+}
+
+.admin-bulk-list__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2xs) var(--space-md);
+  align-items: start;
+  padding: var(--space-md) var(--space-sm);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.admin-bulk-list__row:hover {
+  background: var(--color-paper);
+}
+
+.admin-bulk-list__row--selected,
+.admin-bulk-list__row--selected:hover {
+  background: var(--color-cream);
+}
+
+.admin-bulk-list__check {
+  position: relative;
+  z-index: 1;
+  padding-top: 0.3rem;
+}
+
+.admin-bulk-list__main {
+  min-width: 0;
+}
+
+.admin-bulk-list__title.heading {
+  font-size: 1.2rem;
+  letter-spacing: normal;
+  line-height: 1.25;
+}
+
+.admin-bulk-list__link.link:hover {
+  color: var(--color-purple-700);
+}
+
+/* The title link covers the row (except the checkbox) so the whole row opens the draft. */
+.admin-bulk-list__link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.admin-bulk-list__excerpt.text {
+  margin: var(--space-2xs) 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-bulk-list__meta {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-md);
+}
+
+.admin-bulk-list__meta .text {
+  margin: 0;
+}
+
+
+@media (min-width: 980px) {
+  .admin-bulk-list__row {
+    grid-template-columns: auto minmax(0, 1fr) minmax(16rem, auto);
+    align-items: center;
+  }
+
+  .admin-bulk-list__check {
+    padding-top: 0;
+  }
+
+  .admin-bulk-list__meta {
+    grid-column: 3;
+    justify-content: flex-end;
+  }
+}

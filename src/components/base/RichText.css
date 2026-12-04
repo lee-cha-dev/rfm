@@ -1,0 +1,114 @@
+.rich-text {
+  color: var(--color-ink);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.rich-text > * {
+  margin-block: 0 var(--space-lg);
+}
+
+.rich-text > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-text h2,
+.rich-text h3,
+.rich-text h4 {
+  margin-top: var(--space-2xl);
+  color: var(--color-purple-900);
+  font-family: var(--font-family-serif);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.rich-text h2 {
+  font-size: clamp(1.6rem, 3.4vw, 2.1rem);
+}
+
+.rich-text h3 {
+  font-size: clamp(1.3rem, 2.6vw, 1.55rem);
+}
+
+.rich-text h4 {
+  font-size: 1.2rem;
+}
+
+/* Keep tab indents and repeated spaces typed in the editor. */
+.rich-text p,
+.rich-text li,
+.rich-text h2,
+.rich-text h3,
+.rich-text h4 {
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
+.rich-text li > p {
+  margin: 0;
+}
+
+.rich-text ul ul,
+.rich-text ol ol,
+.rich-text ul ol,
+.rich-text ol ul {
+  margin-top: var(--space-xs);
+}
+
+.rich-text__align--center { text-align: center; }
+.rich-text__align--right { text-align: right; }
+.rich-text__align--justify { text-align: justify; }
+
+.rich-text > :first-child {
+  margin-top: 0;
+}
+
+.rich-text ul,
+.rich-text ol {
+  padding-left: 1.4rem;
+}
+
+.rich-text li + li {
+  margin-top: var(--space-xs);
+}
+
+.rich-text li::marker {
+  color: var(--color-gold-600);
+}
+
+.rich-text blockquote {
+  margin-inline: 0;
+  padding: var(--space-xs) 0 var(--space-xs) var(--space-lg);
+  border-left: 2px solid var(--color-gold-400);
+}
+
+.rich-text blockquote > * {
+  margin: 0 0 var(--space-sm);
+}
+
+.rich-text blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-text blockquote p {
+  margin: 0;
+  color: var(--color-purple-700);
+  font-family: var(--font-family-serif);
+  font-size: var(--font-size-lede);
+  font-style: italic;
+}
+
+.rich-text code {
+  padding: 0.1em 0.35em;
+  color: var(--color-purple-900);
+  background: var(--color-cream);
+  border-radius: var(--radius-sm);
+  font-size: 0.9em;
+}
+
+.rich-text hr {
+  height: 0;
+  margin-block: var(--space-2xl);
+  border: 0;
+  border-top: var(--border-standard);
+}

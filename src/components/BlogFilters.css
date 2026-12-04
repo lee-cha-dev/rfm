@@ -1,0 +1,115 @@
+.blog-filters {
+  position: relative;
+  z-index: 5;
+  margin-top: -1.5rem;
+}
+
+.blog-filters__card {
+  display: grid;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  background: var(--color-white);
+  border: var(--border-standard);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 18px 45px rgba(65, 35, 71, 0.08);
+}
+
+.blog-filters__categories .fieldset__legend {
+  margin-bottom: 0;
+}
+
+/* The whole "Categories" label, triangle included, is the toggle. */
+.blog-filters__toggle.button--text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-block: var(--space-2xs);
+  color: var(--color-purple-900);
+  text-decoration: none;
+}
+
+.blog-filters__toggle.button--text:hover:not(:disabled) {
+  color: var(--color-purple-700);
+}
+
+/* Points right while collapsed and turns down once expanded. */
+.blog-filters__toggle::before {
+  flex: none;
+  width: 0;
+  height: 0;
+  content: "";
+  border-block: 0.34em solid transparent;
+  border-left: 0.52em solid currentColor;
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.blog-filters__toggle[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.blog-filters__selected-count.text {
+  margin: 0 0 0 var(--space-md);
+  font-weight: 700;
+}
+
+.blog-filters__panel {
+  margin-top: var(--space-sm);
+}
+
+.blog-filters__hint.text {
+  margin-bottom: var(--space-sm);
+}
+
+.blog-filters__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.blog-filters__option.form__field--checkbox {
+  padding: 0.45rem 0.8rem;
+  background: var(--color-paper);
+  border: var(--border-standard);
+  border-radius: var(--radius-md);
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.blog-filters__option.form__field--checkbox:has(input:checked) {
+  background: var(--color-cream);
+  border-color: var(--color-purple-700);
+}
+
+.blog-filters__option.form__field--checkbox label {
+  font-size: var(--font-size-sm);
+}
+
+.blog-filters__bulk {
+  margin-top: var(--space-sm);
+  gap: var(--space-lg);
+}
+
+.blog-filters__bulk .button--text {
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+}
+
+.blog-filters__status {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: var(--border-standard);
+}
+
+.blog-filters__summary.text {
+  margin: 0;
+  font-weight: 700;
+}
+
+@media (min-width: 760px) {
+  .blog-filters__card {
+    padding: var(--space-xl);
+  }
+}

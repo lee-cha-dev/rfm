@@ -1,0 +1,50 @@
+.admin-schedule {
+  display: grid;
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+.admin-schedule__calendar.admin-card {
+  min-width: 0;
+  padding: var(--space-lg);
+}
+
+.admin-schedule__panel {
+  min-width: 0;
+}
+
+/* Schedule fills the admin width instead of the panels' reading width. */
+.admin-panel > .admin-schedule {
+  max-width: none;
+}
+
+/* Desktop: calendar and panel share one fixed-height row (set to the window
+   by AdminSchedulePage), so everything fits on screen. */
+@media (min-width: 1100px) {
+  .admin-schedule {
+    grid-template-columns: minmax(0, 1fr) clamp(24rem, 27vw, 27rem);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .admin-schedule__calendar.admin-card,
+  .admin-schedule__panel {
+    min-height: 0;
+  }
+
+  .admin-schedule__calendar.admin-card {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-md) var(--space-lg);
+  }
+
+  .admin-schedule__calendar.admin-card > .calendar {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 619px) {
+  .admin-schedule__calendar.admin-card {
+    padding: var(--space-sm);
+  }
+}

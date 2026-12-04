@@ -39,6 +39,19 @@ function SiteHeader({ clinic, solid = false }) {
     handleKeyDown,
   } = useMobileNavigation(`${pathname}${hash}`)
 
+  /**
+   * Returns the visitor to the top of the home page when the brand link is
+   * activated there. The router ignores a link to the current location, so
+   * the route-change scroll reset never runs for this case.
+   *
+   * @returns {void}
+   */
+  const handleBrandClick = () => {
+    if (pathname === ROUTES.home && !hash) {
+      window.scrollTo({ top: 0, left: 0 })
+    }
+  }
+
   return (
     <>
       <Link href="#main-content" className="site-header__skip-link">
@@ -50,6 +63,7 @@ function SiteHeader({ clinic, solid = false }) {
             to={ROUTES.home}
             ariaLabel={`${clinic.brand.name} home`}
             className="site-header__brand"
+            onClick={handleBrandClick}
           >
             <Image
               {...clinic.assets.logos.header}

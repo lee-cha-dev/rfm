@@ -1,0 +1,246 @@
+.admin-shell {
+  background: var(--color-paper);
+}
+
+.admin-shell.section--padded {
+  padding-block: var(--space-xl) var(--space-md);
+}
+
+.admin-shell__layout {
+  display: grid;
+  gap: var(--space-xl);
+  align-items: start;
+  padding-inline: clamp(var(--space-md), 2.5vw, var(--space-2xl));
+}
+
+.admin-shell__sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  overflow: hidden;
+  color: var(--color-white);
+  background:
+    radial-gradient(circle at 92% 110%, rgba(154, 61, 217, 0.34), transparent 22rem),
+    linear-gradient(145deg, var(--color-purple-700), var(--color-purple-900));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-raised);
+}
+
+.admin-shell__identity {
+  display: grid;
+  gap: var(--space-2xs);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.admin-shell__label.text--kicker {
+  color: var(--color-gold-400);
+  font-size: 0.7rem;
+}
+
+.admin-shell__name.text {
+  margin: 0;
+  font-family: var(--font-family-serif);
+  font-size: 1.3rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.admin-shell__email.text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.admin-shell__navigation.navigation {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.admin-shell__link.link {
+  padding: 0.55rem 0.8rem;
+  color: var(--color-white);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 750;
+}
+
+.admin-shell__link.link:hover {
+  color: var(--color-yellow-300);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.admin-shell__link.link[aria-current="page"] {
+  color: #271b13;
+  background: var(--color-yellow-300);
+}
+
+.admin-shell__recent {
+  display: grid;
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.admin-shell__recent-heading.heading {
+  color: var(--color-gold-400);
+  font-family: var(--font-family-sans);
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  line-height: var(--line-height-body);
+  text-transform: uppercase;
+}
+
+.admin-shell__recent-list.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  padding: 0;
+  list-style: none;
+}
+
+.admin-shell__recent-link.link {
+  display: block;
+  padding-left: var(--space-sm);
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.86);
+  border-left: 2px solid var(--color-gold-400);
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-shell__recent-link.link:hover,
+.admin-shell__recent-link.link[aria-current="page"] {
+  color: var(--color-yellow-300);
+}
+
+.admin-shell__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.admin-shell__footer .link--text {
+  color: var(--color-yellow-300);
+  font-size: var(--font-size-sm);
+}
+
+.admin-shell__footer .button--ghost {
+  color: var(--color-white);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.admin-shell__footer .button--ghost:hover:not(:disabled) {
+  color: #271b13;
+  background: var(--color-yellow-300);
+  border-color: var(--color-yellow-300);
+}
+
+.admin-shell__content {
+  min-width: 0;
+}
+
+/* Below 1280px: a compact bar above the panel keeps the writing page wide. */
+@media (max-width: 1279px) {
+  .admin-shell__sidebar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm) var(--space-lg);
+    padding: var(--space-md) var(--space-lg);
+  }
+
+  .admin-shell__identity {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .admin-shell__navigation.navigation {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .admin-shell__recent {
+    display: none;
+  }
+
+  .admin-shell__footer {
+    grid-column: 2;
+    grid-row: 1;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  .admin-shell__layout {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: var(--space-xl);
+  }
+
+  /* Pinned at its starting position (header + shell padding), so it never moves. */
+  .admin-shell__sidebar {
+    position: sticky;
+    top: calc(var(--site-header-height) + var(--space-xl));
+    max-height: calc(var(--admin-visible-bottom, calc(100vh - var(--space-md))) - var(--site-header-height) - var(--space-xl));
+    overflow-y: auto;
+  }
+
+  .admin-shell__navigation.navigation {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+
+  .admin-shell__link.link {
+    display: block;
+  }
+}
+
+/* Phones: stack identity, navigation, and account actions. */
+@media (max-width: 619px) {
+  .admin-shell__sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell__navigation.navigation {
+    grid-row: auto;
+  }
+
+  .admin-shell__footer {
+    grid-column: 1;
+    grid-row: auto;
+    padding-top: var(--space-sm);
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
+}
+
+/* Short admin pages still fill the window, so the footer sits at the bottom
+   instead of leaving an empty strip beneath it. */
+.page:has(.admin-shell) {
+  display: flex;
+  flex-direction: column;
+}
+
+.page:has(.admin-shell) > .layout__main {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.page:has(.admin-shell) .admin-shell {
+  flex: 1 0 auto;
+}
+
+/* The site-wide booking button is for patients; keep it off the admin tools. */
+body:has(.admin-shell) .booking-button {
+  display: none;
+}

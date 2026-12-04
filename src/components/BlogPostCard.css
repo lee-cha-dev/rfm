@@ -1,0 +1,179 @@
+.blog-post-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  color: var(--color-ink);
+  background: var(--color-white);
+  border: var(--border-standard);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  transition:
+    box-shadow var(--motion-standard) var(--ease-standard),
+    transform var(--motion-standard) var(--ease-standard);
+}
+
+.blog-post-card:hover {
+  box-shadow: var(--shadow-raised);
+}
+
+.blog-post-card__categories.text--kicker {
+  color: var(--color-gold-700);
+  font-size: 0.72rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.blog-post-card__title.heading {
+  font-size: 1.4rem;
+  letter-spacing: normal;
+  line-height: 1.25;
+}
+
+.blog-post-card__link.link {
+  color: inherit;
+}
+
+/* Stretch the heading link across the card so the whole surface is clickable. */
+.blog-post-card__link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  border-radius: var(--radius-lg);
+}
+
+.blog-post-card__link:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.blog-post-card:has(.blog-post-card__link:focus-visible) {
+  outline: var(--border-focus);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-focus);
+}
+
+.blog-post-card:hover .blog-post-card__title,
+.blog-post-card:has(.blog-post-card__link:focus-visible) .blog-post-card__title {
+  color: var(--color-purple-700);
+}
+
+.blog-post-card__excerpt {
+  flex: 1;
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.blog-post-card--standard .blog-post-card__excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.blog-post-card__meta {
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-md);
+}
+
+.blog-post-card__meta .text {
+  margin: 0;
+}
+
+.blog-post-card__meta .text + .text::before {
+  margin-right: var(--space-md);
+  content: "·";
+  color: var(--color-gold-600);
+}
+
+/* Featured: the newest post, on the clinic's dark brand panel. */
+.blog-post-card--featured {
+  isolation: isolate;
+  overflow: hidden;
+  flex: 1;
+  gap: var(--space-md);
+  padding: var(--space-xl);
+  color: var(--color-white);
+  background:
+    radial-gradient(circle at 92% 110%, rgba(154, 61, 217, 0.34), transparent 28rem),
+    linear-gradient(135deg, var(--color-purple-900), #1e0d29 70%);
+  border-color: transparent;
+  box-shadow: var(--shadow-raised);
+}
+
+.blog-post-card--featured::before {
+  position: absolute;
+  right: -150px;
+  bottom: -230px;
+  z-index: -1;
+  width: 380px;
+  height: 380px;
+  content: "";
+  border: 1px solid rgba(208, 179, 102, 0.4);
+  border-radius: var(--radius-round);
+  pointer-events: none;
+}
+
+.blog-post-card--featured .blog-post-card__categories.text--kicker {
+  color: var(--color-gold-400);
+}
+
+.blog-post-card--featured .blog-post-card__title.heading {
+  color: var(--color-white);
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  letter-spacing: var(--letter-spacing-display);
+  line-height: 1.1;
+}
+
+.blog-post-card--featured:hover .blog-post-card__title,
+.blog-post-card--featured:has(.blog-post-card__link:focus-visible) .blog-post-card__title {
+  color: var(--color-yellow-300);
+}
+
+.blog-post-card--featured .blog-post-card__excerpt {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: var(--font-size-lede);
+}
+
+.blog-post-card--featured .blog-post-card__meta .text--note {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.blog-post-card--featured .blog-post-card__meta .text + .text::before {
+  color: var(--color-gold-400);
+}
+
+/* Compact: a row inside the recent-posts panel, which supplies the surface. */
+.blog-post-card--compact {
+  justify-content: center;
+  gap: var(--space-2xs);
+  padding: var(--space-md) var(--space-lg);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.blog-post-card--compact:hover {
+  background: rgba(244, 236, 220, 0.38);
+  box-shadow: none;
+}
+
+/* The panel clips overflow, so the focus ring sits inside the row. */
+.blog-post-card--compact:has(.blog-post-card__link:focus-visible) {
+  outline: 3px solid var(--color-purple-900);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
+.blog-post-card--compact .blog-post-card__title.heading {
+  font-size: 1.12rem;
+}
+
+.blog-post-card--compact .blog-post-card__link::after {
+  border-radius: 0;
+}

@@ -1,0 +1,60 @@
+.admin-sign-in__eyebrow.text--eyebrow {
+  color: var(--color-gold-700);
+}
+
+.admin-sign-in__heading.heading {
+  margin-bottom: var(--space-lg);
+  font-size: clamp(1.7rem, 4vw, 2.2rem);
+  letter-spacing: normal;
+  line-height: 1.15;
+}
+
+.admin-sign-in__notice {
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-cream);
+  border-left: 3px solid var(--color-gold-400);
+  border-radius: var(--radius-sm);
+}
+
+.admin-sign-in__notice .text {
+  margin-bottom: var(--space-xs);
+}
+
+.admin-sign-in__restriction.text {
+  display: block;
+  margin: 0;
+  color: var(--color-purple-900);
+}
+
+.admin-sign-in__google {
+  display: grid;
+  justify-items: stretch;
+  gap: var(--space-sm);
+  margin-block: var(--space-xl);
+}
+
+.admin-sign-in__continue.link {
+  width: 100%;
+}
+
+.admin-sign-in__google .text {
+  margin: 0;
+}
+
+.admin-sign-in__error.text {
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-danger-700);
+  background: var(--color-danger-100);
+  border: 1px solid var(--color-danger-line);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.admin-sign-in__patient-note.text {
+  margin-bottom: var(--space-lg);
+}
+
+.admin-sign-in__actions {
+  justify-content: flex-end;
+}

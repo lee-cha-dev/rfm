@@ -1,0 +1,30 @@
+# Cloudflare Worker configuration for the `rfm` Worker (site + blog API).
+# `wrangler dev` and `wrangler deploy` both read this file.
+# Secrets (GOOGLE_CLIENT_ID, GOOGLE_OAUTH_KEY, ALLOWED_EMAILS, SESSION_SECRET)
+# are NOT stored here: set them on the Worker in the dashboard.
+# See docs/planning/setup_d1.md.
+"$schema" = "./node_modules/wrangler/config-schema.json"
+name = "rfm"
+compatibility_date = "2026-12-03"
+
+# The API lives in functions/ (file-based routes). This compiles it into one
+# Worker script before every `wrangler dev` and `wrangler deploy`.
+main = "./.worker/index.js"
+
+[build]
+command = "npx wrangler pages functions build functions --outdir .worker"
+watch_dir = ["functions", "shared"]
+
+# The built site. /api/* goes to the Worker; every other path is a static
+# file, or index.html so React Router can handle it.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rfm-blog"
+database_id = "03d3825f-0be6-4c9d-9620-899513e4922b"
+migrations_dir = "migrations"

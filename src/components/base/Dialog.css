@@ -1,0 +1,25 @@
+.dialog {
+  width: min(calc(100% - 2rem), 34rem);
+  max-height: calc(100vh - 2rem);
+  padding: 0;
+  color: var(--color-ink);
+  background: var(--color-white);
+  border: var(--border-standard);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+}
+
+.dialog::backdrop {
+  background: rgba(43, 16, 59, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+.dialog__panel {
+  padding: var(--space-xl);
+}
+
+@media (min-width: 760px) {
+  .dialog__panel {
+    padding: var(--space-2xl);
+  }
+}
