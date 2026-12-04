@@ -27,6 +27,15 @@
   --color-muted: #675e68;
   --color-line: rgba(98, 35, 140, 0.18);
 
+  /* Feedback (validation and failure states) */
+  --color-danger-700: #8a1c26;
+  --color-danger-600: #a62b36;
+  --color-danger-100: #fbeef0;
+  --color-danger-line: rgba(166, 43, 54, 0.32);
+
+  /* Site header height (sticky); matches SiteHeader.css (88px, 102px from 980px). */
+  --site-header-height: 88px;
+
   /* Typography */
   --font-family-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   --font-family-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -71,4 +80,10 @@
   --motion-standard: 180ms;
   --motion-slow: 400ms;
   --ease-standard: ease;
+}
+
+@media (min-width: 980px) {
+  :root {
+    --site-header-height: 102px;
+  }
 }

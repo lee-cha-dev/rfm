@@ -1,0 +1,174 @@
+.admin-panel {
+  display: grid;
+  gap: var(--space-xl);
+  min-width: 0;
+}
+
+.admin-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md) var(--space-xl);
+  padding-bottom: var(--space-lg);
+  border-bottom: 2px solid var(--color-gold-400);
+}
+
+.admin-panel__titles .text--eyebrow {
+  margin-bottom: var(--space-xs);
+}
+
+.admin-panel__heading.heading {
+  font-size: clamp(2rem, 4.5vw, 3rem);
+}
+
+.admin-panel__description.text {
+  margin: var(--space-sm) 0 0;
+  color: var(--color-muted);
+}
+
+/* Shared admin surfaces, reused by every admin panel component. */
+.admin-card {
+  display: grid;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  background: var(--color-white);
+  border: var(--border-standard);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.admin-card__heading.heading {
+  font-size: 1.5rem;
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+
+.admin-card__intro.text {
+  margin: calc(var(--space-md) * -1) 0 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.text.admin-status {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.text.admin-status--success {
+  color: var(--color-purple-900);
+  background: var(--color-cream);
+  border-left: 3px solid var(--color-gold-400);
+}
+
+.text.admin-status--error {
+  color: var(--color-danger-700);
+  background: var(--color-danger-100);
+  border-left: 3px solid var(--color-danger-600);
+}
+
+.text.admin-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.1rem 0.55rem;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.text.admin-pill--published {
+  color: var(--color-white);
+  background: var(--color-purple-700);
+}
+
+.text.admin-pill--draft {
+  color: var(--color-gold-700);
+  background: var(--color-cream);
+  border: 1px solid var(--color-gold-400);
+}
+
+.text.admin-pill--scheduled {
+  color: var(--color-white);
+  background: var(--color-gold-700);
+}
+
+.text.admin-pill--hidden {
+  color: var(--color-muted);
+  background: var(--color-paper);
+  border: 1px solid var(--color-line);
+}
+
+.text.admin-pill--deleted {
+  color: var(--color-danger-700);
+  background: var(--color-danger-100);
+  border: 1px solid var(--color-danger-line);
+}
+
+.text.admin-pill--local {
+  color: var(--color-purple-900);
+  background: var(--color-white);
+  border: 1px dashed var(--color-purple-700);
+}
+
+.admin-danger.button {
+  color: var(--color-danger-700);
+  border-color: var(--color-danger-600);
+}
+
+.admin-danger.button:hover:not(:disabled) {
+  color: var(--color-white);
+  background: var(--color-danger-600);
+  border-color: var(--color-danger-600);
+}
+
+.admin-danger.button--text {
+  color: var(--color-danger-700);
+}
+
+.admin-danger.button--text:hover:not(:disabled) {
+  color: var(--color-danger-600);
+  background: transparent;
+}
+
+@media (min-width: 760px) {
+  .admin-card {
+    padding: var(--space-xl);
+  }
+}
+
+.admin-panel--compact {
+  gap: var(--space-md);
+}
+
+.admin-panel--compact .admin-panel__header {
+  align-items: center;
+  padding-bottom: var(--space-sm);
+  border-bottom-width: 1px;
+}
+
+.admin-panel--compact .admin-panel__heading.heading {
+  font-size: clamp(1.4rem, 2.4vw, 1.8rem);
+  letter-spacing: normal;
+}
+
+.admin-panel--compact .admin-panel__titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-md);
+}
+
+.admin-panel--compact .admin-panel__titles .text--eyebrow {
+  margin: 0;
+}
+
+/* Non-editor panels keep a comfortable reading width on very wide screens. */
+.admin-panel:where(:not(.admin-panel--compact)) > :where(:not(.admin-panel__header)) {
+  max-width: 72rem;
+}

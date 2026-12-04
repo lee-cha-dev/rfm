@@ -1,0 +1,10 @@
+.blog-page__state {
+  min-height: 24rem;
+  background: var(--color-paper);
+}
+
+.blog-page__error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+}

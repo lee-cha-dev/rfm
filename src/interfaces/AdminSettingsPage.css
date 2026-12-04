@@ -1,0 +1,4 @@
+.admin-settings-page__grid {
+  display: grid;
+  gap: var(--space-xl);
+}

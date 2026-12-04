@@ -23,3 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 /.env
+
+# Local secrets and Cloudflare local state
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.wrangler

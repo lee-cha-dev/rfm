@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import './Form.css'
 
 /**
@@ -24,15 +25,16 @@ export function Form({ children, onSubmit, ariaLabel, noValidate = false, elemen
 }
 
 /**
- * Renders one labeled text, telephone, email, select, or textarea control.
- * Pairing label and control in one primitive guarantees an accessible name and
- * prevents duplicated native form markup in contact features.
+ * Renders one labeled text, telephone, email, search, number, checkbox,
+ * select, or textarea control. Pairing label and control in one primitive
+ * guarantees an accessible name and prevents duplicated native form markup in
+ * contact, blog-filter, and blog-admin features.
  *
  * @param {object} props The field properties.
  * @param {string} props.id The label/control association identifier.
  * @param {string} props.label The visible accessible label.
  * @param {string} [props.name] The submitted field name.
- * @param {'text'|'tel'|'email'|'select'|'textarea'} [props.control] The control kind.
+ * @param {'text'|'tel'|'email'|'search'|'number'|'date'|'time'|'checkbox'|'select'|'textarea'} [props.control] The control kind.
  * @param {readonly (string|{value: string, label: string})[]} [props.options] Select choices.
  * @param {string} [props.autoComplete] The browser autocomplete token.
  * @param {boolean} [props.required] Whether a value is required.
@@ -40,6 +42,18 @@ export function Form({ children, onSubmit, ariaLabel, noValidate = false, elemen
  * @param {string} [props.value] A controlled field value.
  * @param {(event: import('react').ChangeEvent<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>) => void} [props.onChange] A controlled value callback.
  * @param {string} [props.error] A validation message.
+ * @param {boolean} [props.checked] A controlled checkbox state.
+ * @param {string} [props.placeholder] Example text for empty text-like controls.
+ * @param {number} [props.maxLength] The maximum accepted length.
+ * @param {number} [props.min] The minimum number value.
+ * @param {number} [props.max] The maximum number value.
+ * @param {boolean} [props.disabled] Whether the control is unavailable.
+ * @param {(event: import('react').KeyboardEvent) => void} [props.onKeyDown] A keyboard handler for text-like controls.
+ * @param {boolean} [props.hideLabel] Keep the label for assistive technology but hide it visually.
+ * @param {boolean} [props.indeterminate] Show a checkbox as partly selected, as in a select-all box.
+ * @param {boolean} [props.autoGrow] Grow a textarea to fit its text instead of scrolling.
+ * @param {number} [props.rows] The textarea's starting row count.
+ * @param {number|string} [props.step] The step for number and time controls (seconds for time).
  * @param {string} [props.className] An optional composition class.
  * @returns {import('react').JSX.Element} A labeled native form control.
  * @author Lee Charles
@@ -58,14 +72,44 @@ export function FormField({
   value,
   onChange,
   error,
+  checked,
+  placeholder,
+  maxLength,
+  min,
+  max,
+  disabled,
+  onKeyDown,
+  hideLabel = false,
+  indeterminate = false,
+  autoGrow = false,
+  rows,
+  step,
   className = '',
 }) {
-  const supportedControls = ['text', 'tel', 'email', 'select', 'textarea']
+  const checkboxRef = useRef(null)
+  const textareaRef = useRef(null)
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    if (!autoGrow || !textarea) return
+    textarea.style.height = 'auto'
+    textarea.style.height = `${textarea.scrollHeight}px`
+  }, [autoGrow, value])
+
+  useEffect(() => {
+    if (checkboxRef.current) checkboxRef.current.indeterminate = indeterminate
+  }, [indeterminate])
+
+  const supportedControls = ['text', 'tel', 'email', 'search', 'number', 'date', 'time', 'checkbox', 'select', 'textarea']
   const safeControl = supportedControls.includes(control) ? control : 'text'
   const hintId = hint ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
-  const classes = ['form__field', className].filter(Boolean).join(' ')
+  const classes = [
+    'form__field',
+    safeControl === 'checkbox' ? 'form__field--checkbox' : '',
+    className,
+  ].filter(Boolean).join(' ')
   let controlElement
 
   if (safeControl === 'select') {
@@ -90,15 +134,39 @@ export function FormField({
   } else if (safeControl === 'textarea') {
     controlElement = (
       <textarea
+        ref={textareaRef}
+        rows={rows}
         id={id}
         name={name}
         required={required}
         autoComplete={autoComplete}
         value={value}
         onChange={onChange}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        disabled={disabled}
+        onKeyDown={onKeyDown}
         aria-describedby={describedBy}
         aria-invalid={error ? 'true' : undefined}
       />
+    )
+  } else if (safeControl === 'checkbox') {
+    return (
+      <div className={classes}>
+        <input
+          ref={checkboxRef}
+          id={id}
+          name={name}
+          type="checkbox"
+          value={value}
+          checked={checked}
+          onChange={onChange}
+          disabled={disabled}
+          aria-describedby={describedBy}
+        />
+        <label htmlFor={id} className={hideLabel ? 'form__label--hidden' : undefined}>{label}</label>
+        {hint ? <span className="form__hint" id={hintId}>{hint}</span> : null}
+      </div>
     )
   } else {
     controlElement = (
@@ -111,6 +179,13 @@ export function FormField({
         required={required}
         value={value}
         onChange={onChange}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+        onKeyDown={onKeyDown}
         aria-describedby={describedBy}
         aria-invalid={error ? 'true' : undefined}
       />
@@ -119,7 +194,7 @@ export function FormField({
 
   return (
     <div className={classes}>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? 'form__label--hidden' : undefined}>{label}</label>
       {controlElement}
       {hint ? <span className="form__hint" id={hintId}>{hint}</span> : null}
       {error ? <span className="form__error" id={errorId} role="alert">{error}</span> : null}

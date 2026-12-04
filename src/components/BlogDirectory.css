@@ -1,0 +1,113 @@
+.blog-directory {
+  background: var(--color-paper);
+}
+
+.blog-directory.section--padded {
+  padding-block: var(--space-2xl) var(--space-3xl);
+}
+
+.blog-directory__shell {
+  display: grid;
+  gap: var(--space-3xl);
+}
+
+.blog-directory__latest {
+  display: grid;
+  gap: var(--space-2xl);
+}
+
+.blog-directory__featured {
+  display: flex;
+  flex-direction: column;
+}
+
+.blog-directory__recent-heading.heading,
+.blog-directory__heading.heading {
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+}
+
+.blog-directory__recent-heading.heading {
+  margin-bottom: var(--space-lg);
+  padding-bottom: var(--space-md);
+  border-bottom: 2px solid var(--color-gold-400);
+}
+
+.blog-directory__recent-list.list {
+  display: grid;
+  gap: var(--space-lg);
+  padding: 0;
+  list-style: none;
+}
+
+.blog-directory__browse {
+  display: grid;
+  gap: var(--space-xl);
+}
+
+.blog-directory__browse-header .text--eyebrow {
+  margin-bottom: var(--space-xs);
+}
+
+.blog-directory__grid.list {
+  display: grid;
+  gap: var(--space-lg);
+  padding: 0;
+  list-style: none;
+}
+
+.blog-directory__grid > li {
+  display: flex;
+}
+
+.blog-directory__grid > li > .blog-post-card {
+  flex: 1;
+}
+
+.blog-directory__no-results {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+  padding: var(--space-xl);
+  background: var(--color-white);
+  border: var(--border-standard);
+  border-radius: var(--radius-lg);
+}
+
+.blog-directory__no-results .text {
+  margin: 0;
+}
+
+.blog-directory__more {
+  justify-content: center;
+  gap: var(--space-lg);
+}
+
+.blog-directory__more .text {
+  margin: 0;
+}
+
+.blog-directory__empty {
+  max-width: 46rem;
+}
+
+.blog-directory__empty .heading {
+  margin-bottom: var(--space-lg);
+}
+
+@media (min-width: 620px) {
+  .blog-directory__grid.list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .blog-directory__latest {
+    grid-template-columns: 1.35fr 0.65fr;
+    gap: var(--space-3xl);
+    align-items: start;
+  }
+
+  .blog-directory__grid.list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

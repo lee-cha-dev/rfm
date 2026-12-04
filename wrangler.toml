@@ -1,0 +1,17 @@
+# Cloudflare Pages project configuration.
+# Once deployed, this file is the source of truth for the Pages project's
+# build output, compatibility date, and bindings (the dashboard shows them read-only).
+# Secrets (GOOGLE_CLIENT_ID, ALLOWED_EMAILS, SESSION_SECRET) are NOT stored here:
+# set them in the dashboard or with `npx wrangler pages secret put`. See README.
+"$schema" = "./node_modules/wrangler/config-schema.json"
+name = "rfm"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-03"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rfm-blog"
+# Replace with the id printed by `npx wrangler d1 create rfm-blog`.
+# Local development (`--local`) works without a real id.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

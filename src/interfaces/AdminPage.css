@@ -1,0 +1,10 @@
+.admin-page__state {
+  min-height: 60vh;
+  background: var(--color-paper);
+}
+
+.admin-page__error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+}

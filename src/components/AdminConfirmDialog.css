@@ -1,0 +1,11 @@
+.admin-confirm__heading.heading {
+  margin-bottom: var(--space-md);
+  font-size: 1.6rem;
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+
+.admin-confirm__actions {
+  justify-content: flex-end;
+  margin-top: var(--space-lg);
+}

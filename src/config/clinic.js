@@ -21,7 +21,7 @@ import {ASSETS} from './assets.js'
  * @property {{primary: readonly ClinicLink[], footer: readonly ClinicLink[], portal: ClinicLink}} navigation Shared links.
  * @property {{phone: {display: string, href: string}, address: {display: string, mapsQuery: string}}} contact Public contact details.
  * @property {{about: object, services: object, insurance: object, hours: object, faq: object, contact: object}} homeSections Home-page section copy and media choices.
- * @property {{about: object, faq: object, privacy: object}} pageContent Dedicated-route introduction and privacy-resource copy.
+ * @property {{about: object, blog: object, faq: object, privacy: object}} pageContent Dedicated-route introduction, blog sign-in, and privacy-resource copy.
  * @property {readonly ClinicHoursEntry[]} weeklyHours Seven daily schedule entries.
  * @property {readonly {id: string, label: string, items: readonly string[]}[]} services Service groups.
  * @property {readonly {name: string, currentlyAccepting: boolean}[]} insuranceCarriers Carrier names with current acceptance status.
@@ -45,10 +45,11 @@ export const VERIFICATION_FIELDS = [
 ]
 
 const ABOUT_LINK = {id: 'about', label: 'About', href: '/about'}
+const BLOG_LINK = {id: 'blog', label: 'Blog', href: '/blog'}
 const FAQ_LINK = {id: 'faq', label: 'FAQ', href: '/faq'}
 const PRIVACY_LINK = {id: 'privacy', label: 'Privacy', href: '/privacy'}
 
-const PRIMARY_NAVIGATION = [ABOUT_LINK, FAQ_LINK, PRIVACY_LINK]
+const PRIMARY_NAVIGATION = [ABOUT_LINK, BLOG_LINK, FAQ_LINK, PRIVACY_LINK]
 
 const PORTAL_LINK = {
     id: 'portal',
@@ -67,6 +68,7 @@ const DEFAULTS = {
         primary: PRIMARY_NAVIGATION,
         footer: [
             ABOUT_LINK,
+            BLOG_LINK,
             FAQ_LINK,
             PRIVACY_LINK,
             PORTAL_LINK,
@@ -204,6 +206,21 @@ const DEFAULTS = {
                             + ' that respect patients’ time.',
                     },
                 ],
+            },
+        },
+        blog: {
+            eyebrow: 'Clinic blog',
+            heading: 'Notes on everyday health.',
+            lede: 'Practical guidance, clinic updates, and seasonal reminders'
+                + ' from the Ro’s Family Clinic care team.',
+            adminSignIn: {
+                heading: 'Blog administrator & author sign-in',
+                notice: 'This sign-in is only for Ro’s Family Clinic blog administrators'
+                    + ' and authors. Patients and visitors do not need an account to read'
+                    + ' the blog.',
+                restriction: 'Only pre-approved clinic Google accounts can sign in.'
+                    + ' Every other account is denied.',
+                patientNotice: 'Patients never need to sign in here. To book a visit, use',
             },
         },
         faq: {
@@ -496,11 +513,16 @@ export function validateClinicConfig(candidate) {
         issues.push('homeSections.contact must contain complete contact copy')
     }
 
-    for (const pageName of ['about', 'faq']) {
+    for (const pageName of ['about', 'blog', 'faq']) {
         const page = config.pageContent?.[pageName]
         if (!['eyebrow', 'heading', 'lede'].every((field) => isText(page?.[field]))) {
             issues.push(`pageContent.${pageName} must contain complete introduction copy`)
         }
+    }
+
+    const blogSignIn = config.pageContent?.blog?.adminSignIn
+    if (!['heading', 'notice', 'restriction', 'patientNotice'].every((field) => isText(blogSignIn?.[field]))) {
+        issues.push('pageContent.blog.adminSignIn must contain complete sign-in copy')
     }
 
     const aboutPage = config.pageContent?.about

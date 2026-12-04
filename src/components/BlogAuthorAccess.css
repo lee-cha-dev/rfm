@@ -1,0 +1,24 @@
+.blog-author-access {
+  background: var(--color-paper);
+}
+
+.blog-author-access__bar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-xs) var(--space-sm);
+  padding-block: var(--space-lg);
+  border-top: var(--border-standard);
+}
+
+.blog-author-access__bar .text {
+  margin: 0;
+}
+
+.blog-author-access__bar .button--text {
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+}
+
+.blog-author-access__link.link {
+  font-size: var(--font-size-sm);
+}

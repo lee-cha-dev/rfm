@@ -1,0 +1,16 @@
+.admin-sign-in-gate__body {
+  background: var(--color-paper);
+}
+
+.admin-sign-in-gate__shell {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-xl);
+  max-width: 46rem;
+}
+
+.admin-sign-in-gate__restriction.text {
+  display: block;
+  margin: 0;
+  color: var(--color-purple-900);
+}

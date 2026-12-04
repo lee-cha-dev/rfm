@@ -1,0 +1,17 @@
+.admin-blog-settings {
+  display: grid;
+  gap: var(--space-xl);
+}
+
+.admin-blog-settings__form {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.admin-blog-settings__form .button {
+  justify-self: start;
+}
+
+.admin-blog-settings__number input {
+  max-width: 8rem;
+}
