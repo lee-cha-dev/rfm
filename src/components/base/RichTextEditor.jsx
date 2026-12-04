@@ -33,6 +33,25 @@ const STYLE_OPTIONS = Object.freeze([
   { value: 'heading-4', label: 'Small heading' },
 ])
 
+const CLOSED_LINK_DIALOG = Object.freeze({ open: false, href: '', text: '', originalText: '', error: '' })
+
+/**
+ * Turns what an author typed into a link destination: addresses with a scheme
+ * or site paths are kept, a bare email becomes mailto:, a bare phone number
+ * becomes tel:, and anything else is treated as a web address.
+ *
+ * @param {string} value The trimmed address the author entered.
+ * @returns {string} The link destination.
+ * @author Lee Charles
+ * @since 20261204
+ * @company Lazy Software
+ */
+function toHref(value) {
+  if (/^(https?:\/\/|mailto:|tel:|\/|#)/i.test(value)) return value
+  if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(value)) return `mailto:${value}`
+  if (/^\+?[\d\s().-]+$/.test(value) && (value.match(/\d/g) ?? []).length >= 7) return `tel:${value.replace(/[^\d+]/g, '')}`
+  return `https://${value}`
+}
 /**
  * Word-style keyboard behavior: Tab indents (or nests list items) instead of
  * leaving the editor, Ctrl+K edits a link (Ctrl+S is handled by the page), Ctrl+Alt+1–3 apply
@@ -148,7 +167,7 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
   const moreRef = useRef(null)
   const rootRef = useRef(null)
   const fullscreenRef = useRef(() => {})
-  const [linkDialog, setLinkDialog] = useState({ open: false, href: '', error: '' })
+  const [linkDialog, setLinkDialog] = useState(CLOSED_LINK_DIALOG)
   onChangeRef.current = onChange
 
   const openLinkDialogRef = useRef(() => {})
@@ -230,7 +249,11 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
 
   openLinkDialogRef.current = () => {
     if (!editor) return
-    setLinkDialog({ open: true, href: editor.getAttributes('link').href ?? '', error: '' })
+    // Select the whole link (or keep the selection) so its text can be shown and replaced.
+    if (editor.isActive('link')) editor.chain().extendMarkRange('link').run()
+    const { from, to } = editor.state.selection
+    const text = editor.state.doc.textBetween(from, to, ' ')
+    setLinkDialog({ open: true, href: editor.getAttributes('link').href ?? '', text, originalText: text, error: '' })
   }
 
   // Full screen: the editor covers the window (toolbar on top, word count at
@@ -384,22 +407,28 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
     const href = linkDialog.href.trim()
     if (!href) {
       chain().extendMarkRange('link').unsetLink().run()
-      setLinkDialog({ open: false, href: '', error: '' })
+      setLinkDialog(CLOSED_LINK_DIALOG)
       return
     }
 
-    const normalized = /^(https?:\/\/|mailto:|tel:|\/|#)/i.test(href) ? href : `https://${href}`
+    const normalized = toHref(href)
     if (!/^(https?:\/\/[^\s]+\.[^\s]+|mailto:\S+@\S+|tel:[+\d\s()-]+|\/\S*|#\S*)$/i.test(normalized)) {
       setLinkDialog({ ...linkDialog, error: 'Enter a web address such as https://example.com, an email, or a phone number.' })
       return
     }
 
+    // Optional text to show: when given (and changed), it replaces the linked
+    // words; when empty, the selected words or the address itself are shown.
+    const text = linkDialog.text.trim()
+    const link = { type: 'link', attrs: { href: normalized } }
     if (editor.state.selection.empty && !editor.isActive('link')) {
-      chain().insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href: normalized } }] }).run()
+      chain().insertContent({ type: 'text', text: text || href, marks: [link] }).run()
+    } else if (text && text !== linkDialog.originalText.trim()) {
+      chain().extendMarkRange('link').insertContent({ type: 'text', text, marks: [link] }).run()
     } else {
       chain().extendMarkRange('link').setLink({ href: normalized }).run()
     }
-    setLinkDialog({ open: false, href: '', error: '' })
+    setLinkDialog(CLOSED_LINK_DIALOG)
   }
 
   let buttonIndex = -1
@@ -523,7 +552,7 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
       <Dialog
         open={linkDialog.open}
         onClose={() => {
-          setLinkDialog({ open: false, href: '', error: '' })
+          setLinkDialog(CLOSED_LINK_DIALOG)
           editor.commands.focus()
         }}
         labelledBy="rich-text-link-heading"
@@ -546,11 +575,25 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
             hint="Leave empty and choose Save link to remove the link."
             error={linkDialog.error}
           />
+          <FormField
+            id="rich-text-link-text"
+            label="Text to show (optional)"
+            value={linkDialog.text}
+            onChange={(event) => setLinkDialog({ ...linkDialog, text: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                applyLink()
+              }
+            }}
+            placeholder="Google"
+            hint="Leave empty to show the address itself."
+          />
           <Layout variant="actions" className="rich-text-editor__link-actions">
             <Button
               variant="ghost"
               onClick={() => {
-                setLinkDialog({ open: false, href: '', error: '' })
+                setLinkDialog(CLOSED_LINK_DIALOG)
                 editor.commands.focus()
               }}
             >

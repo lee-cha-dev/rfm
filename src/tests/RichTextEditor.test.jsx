@@ -3,6 +3,13 @@ import { useRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import RichTextEditor from '../components/base/RichTextEditor.jsx'
 
+// jsdom has no layout; ProseMirror measures text when it scrolls an inserted link into view.
+const emptyRects = () => Object.assign([], { item: () => null })
+const emptyRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 })
+Range.prototype.getClientRects ??= emptyRects
+Range.prototype.getBoundingClientRect ??= emptyRect
+Text.prototype.getClientRects ??= emptyRects
+
 function Harness({ onChange, refHolder, initialContent, onPasteDetails }) {
   const editorRef = useRef(null)
   refHolder.current = editorRef
@@ -138,6 +145,61 @@ describe('RichTextEditor', () => {
     fireEvent.keyDown(field, { key: 'Enter' })
 
     expect(editor().getJSON().content[0].content[0].marks).toEqual([{ type: 'link', attrs: expect.objectContaining({ href: 'https://example.com' }) }])
+  })
+
+  async function saveLink(fields) {
+    const { fireEvent } = await import('@testing-library/react')
+    const href = await screen.findByLabelText('Web address, email, or phone')
+    if (fields.href !== undefined) fireEvent.change(href, { target: { value: fields.href } })
+    if (fields.text !== undefined) fireEvent.change(screen.getByLabelText('Text to show (optional)'), { target: { value: fields.text } })
+    await act(async () => screen.getByRole('button', { name: 'Save link' }).click())
+  }
+
+  it('inserts a link showing the optional text instead of the address', async () => {
+    const { editor } = setup({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Search on ' }] }] })
+    await act(async () => editor().commands.setTextSelection(editor().state.doc.content.size - 1))
+    await act(async () => screen.getByRole('button', { name: 'Add link' }).click())
+    await saveLink({ href: 'www.google.com', text: 'Google' })
+
+    const linked = editor().getJSON().content[0].content[1]
+    expect(linked.text).toBe('Google')
+    expect(linked.marks).toEqual([{ type: 'link', attrs: expect.objectContaining({ href: 'https://www.google.com' }) }])
+  })
+
+  it('shows the address itself when the text is left empty', async () => {
+    const { editor } = setup({ type: 'doc', content: [{ type: 'paragraph' }] })
+    await act(async () => editor().commands.setTextSelection(editor().state.doc.content.size - 1))
+    await act(async () => screen.getByRole('button', { name: 'Add link' }).click())
+    await saveLink({ href: 'example.com' })
+
+    expect(editor().getJSON().content[0].content[0].text).toBe('example.com')
+  })
+
+  it('prefills and replaces the text of an existing link', async () => {
+    const link = { type: 'link', attrs: { href: 'https://example.com' } }
+    const { editor } = setup({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Old words', marks: [link] }] }] })
+    await act(async () => editor().commands.setTextSelection(3))
+    await act(async () => screen.getByRole('button', { name: 'Edit link' }).click())
+
+    expect(screen.getByLabelText('Text to show (optional)')).toHaveValue('Old words')
+    await saveLink({ text: 'New words' })
+
+    const [node] = editor().getJSON().content[0].content
+    expect(node.text).toBe('New words')
+    expect(node.marks).toEqual([{ type: 'link', attrs: expect.objectContaining({ href: 'https://example.com' }) }])
+  })
+
+  it('links a bare email or phone number with mailto: or tel:', async () => {
+    const { editor } = setup({ type: 'doc', content: [{ type: 'paragraph' }] })
+    await act(async () => editor().commands.setTextSelection(editor().state.doc.content.size - 1))
+    await act(async () => screen.getByRole('button', { name: 'Add link' }).click())
+    await saveLink({ href: 'front@clinic.test', text: 'Email us' })
+    await act(async () => editor().commands.insertContent(' '))
+    await act(async () => screen.getByRole('button', { name: 'Add link' }).click())
+    await saveLink({ href: '(555) 123-4567' })
+
+    const hrefs = editor().getJSON().content[0].content.filter((node) => node.marks).map((node) => node.marks[0].attrs.href)
+    expect(hrefs).toEqual(['mailto:front@clinic.test', 'tel:5551234567'])
   })
 
   it('toggles full screen from the toolbar', async () => {
