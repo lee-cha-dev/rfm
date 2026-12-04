@@ -31,3 +31,4 @@ dist-ssr
 .dev.vars
 .dev.vars.*
 .wrangler
+/.claude/

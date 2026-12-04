@@ -14,6 +14,48 @@
   box-shadow: 0 18px 45px rgba(65, 35, 71, 0.08);
 }
 
+.blog-filters__categories .fieldset__legend {
+  margin-bottom: 0;
+}
+
+/* The whole "Categories" label, triangle included, is the toggle. */
+.blog-filters__toggle.button--text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-block: var(--space-2xs);
+  color: var(--color-purple-900);
+  text-decoration: none;
+}
+
+.blog-filters__toggle.button--text:hover:not(:disabled) {
+  color: var(--color-purple-700);
+}
+
+/* Points right while collapsed and turns down once expanded. */
+.blog-filters__toggle::before {
+  flex: none;
+  width: 0;
+  height: 0;
+  content: "";
+  border-block: 0.34em solid transparent;
+  border-left: 0.52em solid currentColor;
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.blog-filters__toggle[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.blog-filters__selected-count.text {
+  margin: 0 0 0 var(--space-md);
+  font-weight: 700;
+}
+
+.blog-filters__panel {
+  margin-top: var(--space-sm);
+}
+
 .blog-filters__hint.text {
   margin-bottom: var(--space-sm);
 }

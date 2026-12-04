@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import AdminConfirmDialog from './AdminConfirmDialog.jsx'
 import { Article, Button, FormField, Heading, Layout, List, RouteLink, Text, Time } from './base/index.js'
 import { adminEditPostPath, blogPostPath, ROUTES } from '../config/routes.js'
+import { useSessionState } from '../hooks/useSessionState.js'
 import { blogApi } from '../utils/blogApi.js'
 import { filterPosts, formatPostDate } from '../utils/blogFilters.js'
 import { removeDraft } from '../utils/draftStore.js'
@@ -22,7 +23,8 @@ const STATUS_OPTIONS = Object.freeze([
  * status filter, and the posts this author recently opened. Each row can be
  * edited, viewed when live, downloaded as a Word document for backup, hidden
  * or shown, and deleted (to Recently deleted). Changes that affect the public
- * blog or remove a post are confirmed first.
+ * blog or remove a post are confirmed first. The search and status filter
+ * are remembered for the browser tab's session.
  *
  * @param {object} props The list properties.
  * @param {readonly object[]} props.posts Post summaries from the admin API.
@@ -36,8 +38,13 @@ const STATUS_OPTIONS = Object.freeze([
  * @company Lazy Software
  */
 function AdminPostList({ posts, recentPosts, onPostsChange, onForget, onSessionExpired }) {
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('all')
+  // Remembered for the tab's session so editing a post and returning keeps the same list.
+  const [query, setQuery] = useSessionState('rfm.blogAdmin.posts.query', '')
+  const [status, setStatus] = useSessionState(
+    'rfm.blogAdmin.posts.status',
+    'all',
+    (value) => STATUS_OPTIONS.some((option) => option.value === value),
+  )
   const [confirm, setConfirm] = useState(null)
   const [downloading, setDownloading] = useState(null)
   const [notice, setNotice] = useState(null)

@@ -146,18 +146,27 @@
   color: var(--color-gold-400);
 }
 
-/* Compact: a recent-post row with the services-list gold rule. */
+/* Compact: a row inside the recent-posts panel, which supplies the surface. */
 .blog-post-card--compact {
+  justify-content: center;
   gap: var(--space-2xs);
-  padding: var(--space-xs) 0 var(--space-xs) var(--space-md);
+  padding: var(--space-md) var(--space-lg);
   background: transparent;
   border: 0;
-  border-left: 2px solid var(--color-gold-400);
   border-radius: 0;
   box-shadow: none;
+  transition: background-color var(--motion-fast) var(--ease-standard);
 }
 
 .blog-post-card--compact:hover {
+  background: rgba(244, 236, 220, 0.38);
+  box-shadow: none;
+}
+
+/* The panel clips overflow, so the focus ring sits inside the row. */
+.blog-post-card--compact:has(.blog-post-card__link:focus-visible) {
+  outline: 3px solid var(--color-purple-900);
+  outline-offset: -3px;
   box-shadow: none;
 }
 

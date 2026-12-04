@@ -10,6 +10,7 @@ import { adminEditPostPath } from '../config/routes.js'
 import { useAdminResource } from '../hooks/useAdminResource.js'
 import { useApiResource } from '../hooks/useApiResource.js'
 import { useMediaQuery } from '../hooks/useMediaQuery.js'
+import { useSessionState } from '../hooks/useSessionState.js'
 import { blogApi } from '../utils/blogApi.js'
 import { filterPosts } from '../utils/blogFilters.js'
 import { readDraft } from '../utils/draftStore.js'
@@ -23,6 +24,18 @@ const MAX_AHEAD_MS = 2 * 366 * 86_400_000
 const DESKTOP = '(min-width: 1100px)'
 const BOTTOM_GAP = 16
 const MIN_DESKTOP_HEIGHT = 580
+const CALENDAR_VIEWS = Object.freeze(['month', 'week', 'day'])
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
+
+// Accepts a remembered selection only in the shape the panel writes. The date
+// and time may be mid-edit (empty or partial), exactly as the inputs allow.
+function isStoredSelection(value) {
+  return Boolean(value)
+    && typeof value === 'object'
+    && (value.postId === null || Number.isSafeInteger(value.postId))
+    && typeof value.dateKey === 'string'
+    && typeof value.time === 'string'
+}
 
 /**
  * The Schedule panel: a month/week/day calendar of scheduled and published
@@ -44,10 +57,25 @@ function AdminSchedulePage() {
   const { status, data, error, reload, setData } = useAdminResource(loadPosts, expire)
 
   const today = centralToday()
-  const [view, setView] = useState('month')
-  const [anchor, setAnchor] = useState(today)
-  const [selection, setSelection] = useState({ postId: null, dateKey: addDays(today, 1), time: '09:00' })
-  const [query, setQuery] = useState('')
+  // The calendar view, draft search, and planned schedule (draft, date, time)
+  // are remembered for the tab's session, so leaving the panel by accident does
+  // not lose the plan. Signing out forgets them.
+  const [view, setView] = useSessionState(
+    'rfm.blogAdmin.schedule.view',
+    'month',
+    (value) => CALENDAR_VIEWS.includes(value),
+  )
+  const [anchor, setAnchor] = useSessionState(
+    'rfm.blogAdmin.schedule.anchor',
+    today,
+    (value) => typeof value === 'string' && DATE_KEY.test(value),
+  )
+  const [selection, setSelection] = useSessionState(
+    'rfm.blogAdmin.schedule.selection',
+    { postId: null, dateKey: addDays(today, 1), time: '09:00' },
+    isStoredSelection,
+  )
+  const [query, setQuery] = useSessionState('rfm.blogAdmin.schedule.query', '')
   const [confirm, setConfirm] = useState(null)
   const [message, setMessage] = useState(null)
   const desktop = useMediaQuery(DESKTOP)
@@ -96,7 +124,7 @@ function AdminSchedulePage() {
 
   // The entered date is always the calendar's focus, in every view.
   function revealDate(dateKey) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) setAnchor(dateKey)
+    if (DATE_KEY.test(dateKey)) setAnchor(dateKey)
   }
 
   function selectPost(postId) {

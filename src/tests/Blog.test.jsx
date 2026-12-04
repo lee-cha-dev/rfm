@@ -34,6 +34,7 @@ const POSTS = [
 
 beforeEach(() => {
   window.localStorage.clear()
+  window.sessionStorage.clear()
   mockApi({ 'GET /api/blog': () => [200, { settings: SETTINGS, tags: TAGS, posts: POSTS }] })
 })
 
@@ -88,7 +89,8 @@ describe('blog index', () => {
 
   it('filters by one or more checked categories and clears back to all', async () => {
     renderApp('/blog')
-    const categories = await screen.findByRole('group', { name: 'Categories' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Categories' }))
+    const categories = screen.getByRole('group', { name: /^Categories/ })
 
     fireEvent.click(within(categories).getByRole('checkbox', { name: 'Nutrition (1)' }))
     let titles = within(screen.getByRole('list', { name: 'Matching posts' })).getAllByRole('heading').map((h) => h.textContent)
@@ -105,14 +107,57 @@ describe('blog index', () => {
 
   it('selects every category with Select all', async () => {
     renderApp('/blog')
-    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }))
-    const boxes = within(screen.getByRole('group', { name: 'Categories' })).getAllByRole('checkbox')
+    fireEvent.click(await screen.findByRole('button', { name: 'Categories' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }))
+    const boxes = within(screen.getByRole('group', { name: /^Categories/ })).getAllByRole('checkbox')
     expect(boxes.every((box) => box.checked)).toBe(true)
+  })
+
+  it('keeps categories collapsed until the reader expands them, and remembers the choice', async () => {
+    const first = renderApp('/blog')
+    const toggle = await screen.findByRole('button', { name: 'Categories' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+    first.unmount()
+
+    const second = renderApp('/blog')
+    expect(await screen.findByRole('button', { name: 'Categories' })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Categories' }))
+    second.unmount()
+
+    renderApp('/blog')
+    expect(await screen.findByRole('button', { name: 'Categories' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('brings back the search and categories after the reader leaves and returns', async () => {
+    const first = renderApp('/blog')
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search posts' }), { target: { value: 'season' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Categories' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seasonal Health (2)' }))
+    first.unmount()
+
+    const second = renderApp('/blog')
+    expect(await screen.findByRole('searchbox', { name: 'Search posts' })).toHaveValue('season')
+    expect(screen.getByRole('checkbox', { name: 'Seasonal Health (2)' })).toBeChecked()
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Matching posts' })).getAllByRole('article')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all filters' }))
+    second.unmount()
+
+    renderApp('/blog')
+    expect(await screen.findByRole('searchbox', { name: 'Search posts' })).toHaveValue('')
+    expect(screen.getByText('Latest post')).toBeInTheDocument()
   })
 
   it('restores filters from the URL', async () => {
     renderApp('/blog?category=nutrition')
-    expect(await screen.findByRole('checkbox', { name: 'Nutrition (1)' })).toBeChecked()
+    fireEvent.click(await screen.findByRole('button', { name: 'Categories' }))
+    expect(screen.getByRole('checkbox', { name: 'Nutrition (1)' })).toBeChecked()
     expect(within(screen.getByRole('list', { name: 'Matching posts' })).getAllByRole('article')).toHaveLength(1)
   })
 
@@ -575,6 +620,88 @@ describe('Schedule', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Cancel this scheduled publication?' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel schedule' }))
     await waitFor(() => expect(patches).toEqual([{ scheduledAt: null }]))
+  })
+})
+
+describe('admin filters are remembered', () => {
+  const author = { id: 1, email: 'ro@clinic.test', displayName: 'Ro Henry' }
+  const adminPost = (id, title, extra = {}) => ({ ...postSummary(id, { title }), status: 'published', hiddenAt: null, scheduledAt: null, ...extra })
+
+  it('keeps the Blogs search and status filter after leaving and returning', async () => {
+    mockApi({
+      'GET /api/auth/session': () => [200, { author }],
+      'GET /api/admin/posts': () => [200, { posts: [
+        adminPost(4, 'Winter live'),
+        adminPost(5, 'Winter draft', { status: 'draft', publishedAt: null }),
+        adminPost(6, 'Summer draft', { status: 'draft', publishedAt: null }),
+      ] }],
+    })
+    const first = renderApp('/admin/posts')
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search posts' }), { target: { value: 'winter' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'draft' } })
+    expect(screen.getByText('Showing 1 of 3')).toBeInTheDocument()
+    first.unmount()
+
+    renderApp('/admin/posts')
+    expect(await screen.findByRole('searchbox', { name: 'Search posts' })).toHaveValue('winter')
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('draft')
+    expect(screen.getByText('Showing 1 of 3')).toBeInTheDocument()
+  })
+
+  it('keeps the Schedule draft search and calendar view after leaving and returning', async () => {
+    mockApi({
+      'GET /api/auth/session': () => [200, { author }],
+      'GET /api/admin/posts': () => [200, { posts: [
+        adminPost(21, 'Winter wellness', { status: 'draft', publishedAt: null }),
+        adminPost(22, 'Allergy tips', { status: 'draft', publishedAt: null }),
+      ] }],
+    })
+    const first = renderApp('/admin/schedule')
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search drafts' }), { target: { value: 'winter' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+    first.unmount()
+
+    renderApp('/admin/schedule')
+    expect(await screen.findByRole('searchbox', { name: 'Search drafts' })).toHaveValue('winter')
+    expect(within(screen.getByRole('list', { name: 'Unscheduled drafts' })).getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('keeps the planned schedule draft, date, and time after leaving and returning', async () => {
+    const draft = adminPost(21, 'Winter wellness', { status: 'draft', publishedAt: null })
+    mockApi({
+      'GET /api/auth/session': () => [200, { author }],
+      'GET /api/admin/posts': () => [200, { posts: [draft] }],
+      'GET /api/admin/posts/21': () => [200, { post: { ...draft, excerpt: '', content: { type: 'doc', content: [] } } }],
+    })
+    const first = renderApp('/admin/schedule')
+    fireEvent.click(await screen.findByRole('button', { name: /Winter wellness/ }))
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-02-10' } })
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '14:30' } })
+    first.unmount()
+
+    renderApp('/admin/schedule')
+    expect(await screen.findByLabelText('Date')).toHaveValue('2027-02-10')
+    expect(screen.getByLabelText('Time')).toHaveValue('14:30')
+    expect(screen.queryByRole('searchbox', { name: 'Search drafts' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: /February 2027/ })).toBeInTheDocument()
+  })
+
+  it('forgets remembered admin searches and plans on sign out, but not public blog state', async () => {
+    mockApi({
+      'GET /api/auth/session': () => [200, { author }],
+      'GET /api/admin/posts': () => [200, { posts: [adminPost(4, 'Winter live')] }],
+      'DELETE /api/auth/session': () => [204, null],
+    })
+    window.sessionStorage.setItem('rfm.blog.filters', JSON.stringify({ query: 'flu', categories: [] }))
+    renderApp('/admin/posts')
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search posts' }), { target: { value: 'winter' } })
+    window.sessionStorage.setItem('rfm.blogAdmin.schedule.selection', JSON.stringify({ postId: 4, dateKey: '2027-02-10', time: '14:30' }))
+    expect(Object.keys(window.sessionStorage).filter((key) => key.startsWith('rfm.blogAdmin.'))).not.toEqual([])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(Object.keys(window.sessionStorage).filter((key) => key.startsWith('rfm.blogAdmin.'))).toEqual([]))
+    expect(window.sessionStorage.getItem('rfm.blog.filters')).not.toBeNull()
   })
 })
 

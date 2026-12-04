@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import BlogAuthorAccess from '../components/BlogAuthorAccess.jsx'
 import BlogDirectory from '../components/BlogDirectory.jsx'
@@ -9,6 +9,7 @@ import { CLINIC_CONFIG } from '../config/clinic.js'
 import { useApiResource } from '../hooks/useApiResource.js'
 import { blogApi } from '../utils/blogApi.js'
 import { filterPosts } from '../utils/blogFilters.js'
+import { readStoredFilters, writeStoredFilters } from '../utils/blogViewStore.js'
 import { BLOG_ERROR_MESSAGES } from '../utils/errorCodes.js'
 import './BlogPage.css'
 
@@ -17,6 +18,8 @@ import './BlogPage.css'
  * filters, and the post directory. Filters live in the URL (?q=…&category=…)
  * so results are shareable and the Back button restores them; the interface
  * owns that state because both the filters and the directory consume it.
+ * They are also remembered for the browser tab's session, so arriving at the
+ * bare blog address after reading a post brings the same results back.
  *
  * @returns {import('react').JSX.Element} The blog index.
  * @author Lee Charles
@@ -28,17 +31,41 @@ function BlogPage() {
   const { status, data, reload } = useApiResource(loadIndex)
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const query = searchParams.get('q') ?? ''
+  // A URL that names filters wins; a bare URL falls back to what this tab last used.
+  const activeFilters = useMemo(() => {
+    if (searchParams.has('q') || searchParams.has('category')) {
+      return { query: searchParams.get('q') ?? '', categories: searchParams.getAll('category'), fromUrl: true }
+    }
+    return { ...(readStoredFilters() ?? { query: '', categories: [] }), fromUrl: false }
+  }, [searchParams])
+
+  const query = activeFilters.query
   const knownSlugs = useMemo(() => new Set((data?.tags ?? []).map((tag) => tag.slug)), [data])
-  const requestedCategories = searchParams.getAll('category')
+  const requestedCategories = activeFilters.categories
   const selectedCategories = data ? requestedCategories.filter((slug) => knownSlugs.has(slug)) : requestedCategories
 
   const updateFilters = useCallback((nextQuery, nextCategories) => {
     const params = new URLSearchParams()
     if (nextQuery) params.set('q', nextQuery)
     nextCategories.forEach((slug) => params.append('category', slug))
+    // Store first so clearing every filter is not undone by the restore below.
+    writeStoredFilters({ query: nextQuery, categories: nextCategories })
     setSearchParams(params, { replace: true, preventScrollReset: true })
   }, [setSearchParams])
+
+  // Keep the URL and the remembered filters in step: a link that names filters
+  // becomes the remembered set, and a bare URL is rewritten to show them.
+  useEffect(() => {
+    if (activeFilters.fromUrl) {
+      writeStoredFilters(activeFilters)
+      return
+    }
+    if (!activeFilters.query && activeFilters.categories.length === 0) return
+    const params = new URLSearchParams()
+    if (activeFilters.query) params.set('q', activeFilters.query)
+    activeFilters.categories.forEach((slug) => params.append('category', slug))
+    setSearchParams(params, { replace: true, preventScrollReset: true })
+  }, [activeFilters, setSearchParams])
 
   const posts = useMemo(() => data?.posts ?? [], [data])
   const matchingPosts = useMemo(

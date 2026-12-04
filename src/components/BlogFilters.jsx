@@ -1,10 +1,14 @@
+import { useState } from 'react'
 import { Button, Fieldset, FormField, Layout, Section, Shell, Text } from './base/index.js'
+import { readCategoriesOpen, writeCategoriesOpen } from '../utils/blogViewStore.js'
 import './BlogFilters.css'
 
 /**
  * Renders the blog's search box and category checkboxes at the top of the
  * index. State is owned by the blog interface (and mirrored in the URL) so
- * the directory below can react to the same filters.
+ * the directory below can react to the same filters. The category list is
+ * collapsed by default to leave room for results; its heading toggles it and
+ * the reader's choice is remembered on this browser.
  *
  * @param {object} props The filter properties.
  * @param {string} props.query The current search text.
@@ -32,6 +36,13 @@ function BlogFilters({
 }) {
   const hasFilters = Boolean(query.trim()) || selectedCategories.length > 0
   const allSelected = categories.length > 0 && selectedCategories.length === categories.length
+  const [categoriesOpen, setCategoriesOpen] = useState(readCategoriesOpen)
+
+  const toggleCategories = () => {
+    const next = !categoriesOpen
+    setCategoriesOpen(next)
+    writeCategoriesOpen(next)
+  }
 
   return (
     <Section variant="flush" ariaLabel="Search and filter posts" className="blog-filters">
@@ -48,41 +59,66 @@ function BlogFilters({
             className="blog-filters__search"
           />
           {categories.length > 0 ? (
-            <Fieldset legend="Categories" describedBy="blog-categories-hint" className="blog-filters__categories">
-              <Text variant="note" id="blog-categories-hint" className="blog-filters__hint">
-                Leave every box unchecked to see all posts, or check one or more categories.
-              </Text>
-              <Layout className="blog-filters__options">
-                {categories.map((category) => (
-                  <FormField
-                    key={category.slug}
-                    id={`blog-category-${category.slug}`}
-                    name="category"
-                    control="checkbox"
-                    value={category.slug}
-                    label={`${category.name} (${category.postCount})`}
-                    checked={selectedCategories.includes(category.slug)}
-                    onChange={(event) => onCategoryToggle(category.slug, event.target.checked)}
-                    className="blog-filters__option"
-                  />
-                ))}
-              </Layout>
-              <Layout variant="actions" className="blog-filters__bulk">
-                <Button
-                  variant="text"
-                  disabled={allSelected}
-                  onClick={() => onCategoriesChange(categories.map((category) => category.slug))}
-                >
-                  Select all
-                </Button>
-                <Button
-                  variant="text"
-                  disabled={selectedCategories.length === 0}
-                  onClick={() => onCategoriesChange([])}
-                >
-                  Clear categories
-                </Button>
-              </Layout>
+            <Fieldset
+              legend={(
+                <>
+                  <Button
+                    variant="text"
+                    className="blog-filters__toggle"
+                    ariaExpanded={categoriesOpen}
+                    ariaControls={categoriesOpen ? 'blog-categories-panel' : undefined}
+                    onClick={toggleCategories}
+                  >
+                    Categories
+                  </Button>
+                  {selectedCategories.length > 0 ? (
+                    <Text as="span" variant="note" className="blog-filters__selected-count">
+                      {selectedCategories.length} selected
+                    </Text>
+                  ) : null}
+                </>
+              )}
+              describedBy={categoriesOpen ? 'blog-categories-hint' : undefined}
+              className="blog-filters__categories"
+            >
+              {categoriesOpen ? (
+                <Layout id="blog-categories-panel" className="blog-filters__panel">
+                  <Text variant="note" id="blog-categories-hint" className="blog-filters__hint">
+                    Leave every box unchecked to see all posts, or check one or more categories.
+                  </Text>
+                  <Layout className="blog-filters__options">
+                    {categories.map((category) => (
+                      <FormField
+                        key={category.slug}
+                        id={`blog-category-${category.slug}`}
+                        name="category"
+                        control="checkbox"
+                        value={category.slug}
+                        label={`${category.name} (${category.postCount})`}
+                        checked={selectedCategories.includes(category.slug)}
+                        onChange={(event) => onCategoryToggle(category.slug, event.target.checked)}
+                        className="blog-filters__option"
+                      />
+                    ))}
+                  </Layout>
+                  <Layout variant="actions" className="blog-filters__bulk">
+                    <Button
+                      variant="text"
+                      disabled={allSelected}
+                      onClick={() => onCategoriesChange(categories.map((category) => category.slug))}
+                    >
+                      Select all
+                    </Button>
+                    <Button
+                      variant="text"
+                      disabled={selectedCategories.length === 0}
+                      onClick={() => onCategoriesChange([])}
+                    >
+                      Clear categories
+                    </Button>
+                  </Layout>
+                </Layout>
+              ) : null}
             </Fieldset>
           ) : null}
           <Layout variant="row" className="blog-filters__status">

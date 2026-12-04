@@ -21,22 +21,51 @@
   flex-direction: column;
 }
 
-.blog-directory__recent-heading.heading,
 .blog-directory__heading.heading {
   font-size: clamp(1.8rem, 4vw, 2.8rem);
 }
 
-.blog-directory__recent-heading.heading {
-  margin-bottom: var(--space-lg);
-  padding-bottom: var(--space-md);
-  border-bottom: 2px solid var(--color-gold-400);
+.blog-directory__recent {
+  display: flex;
+  flex-direction: column;
 }
 
+/* Matches the "Latest post" eyebrow so both columns start on the same line. */
+.blog-directory__recent-heading.heading {
+  margin-bottom: 0.8rem;
+  color: var(--color-purple-700);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+  letter-spacing: var(--letter-spacing-eyebrow);
+  text-transform: capitalize;
+}
+
+/* The site's standard panel: one surface, with hairlines between rows. */
 .blog-directory__recent-list.list {
-  display: grid;
-  gap: var(--space-lg);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
   padding: 0;
   list-style: none;
+  background: var(--color-white);
+  border: var(--border-standard);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.blog-directory__recent-list > li {
+  display: flex;
+  flex: 1;
+}
+
+.blog-directory__recent-list > li + li {
+  border-top: var(--border-standard);
+}
+
+.blog-directory__recent-list > li > .blog-post-card {
+  flex: 1;
 }
 
 .blog-directory__browse {
@@ -103,8 +132,8 @@
 @media (min-width: 980px) {
   .blog-directory__latest {
     grid-template-columns: 1.35fr 0.65fr;
-    gap: var(--space-3xl);
-    align-items: start;
+    gap: var(--space-2xl);
+    align-items: stretch;
   }
 
   .blog-directory__grid.list {
