@@ -700,8 +700,33 @@ describe('admin filters are remembered', () => {
     expect(Object.keys(window.sessionStorage).filter((key) => key.startsWith('rfm.blogAdmin.'))).not.toEqual([])
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Sign out?' })
+    expect(Object.keys(window.sessionStorage).filter((key) => key.startsWith('rfm.blogAdmin.'))).not.toEqual([])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(Object.keys(window.sessionStorage).filter((key) => key.startsWith('rfm.blogAdmin.'))).toEqual([]))
     expect(window.sessionStorage.getItem('rfm.blog.filters')).not.toBeNull()
+  })
+
+  it('stays signed in when the sign-out confirmation is cancelled', async () => {
+    let signedOut = false
+    mockApi({
+      'GET /api/auth/session': () => [200, { author }],
+      'GET /api/admin/posts': () => [200, { posts: [adminPost(4, 'Winter live')] }],
+      'DELETE /api/auth/session': () => {
+        signedOut = true
+        return [204, null]
+      },
+    })
+    renderApp('/admin/posts')
+    await screen.findByRole('searchbox', { name: 'Search posts' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Sign out?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sign out?' })).not.toBeInTheDocument())
+    expect(signedOut).toBe(false)
+    expect(screen.getByRole('searchbox', { name: 'Search posts' })).toBeInTheDocument()
   })
 })
 

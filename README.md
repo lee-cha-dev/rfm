@@ -34,7 +34,7 @@ npm run preview
 # Blog API and database (Cloudflare Pages Functions + D1)
 npm run dev:api            # Pages Functions + local D1 on http://127.0.0.1:8788
 npm run db:migrate:local   # apply migrations/ to the local D1 database
-npm run db:migrate:remote  # apply migrations/ to the production D1 database
+npm run db:migrate:remote  # production D1; CI runs this on every merge to master
 npm run test:api           # API tests only
 npm run preview:pages      # production build served by Pages locally
 ```
@@ -45,24 +45,18 @@ Use `npm ci` for a lockfile-exact clean install. `npm run test:routes` is the
 focused route, metadata, and accessibility smoke suite; `npm run verify` runs
 the complete lint, test, and production-build gate.
 
-## Temporary GitHub Pages deployment
+## Deployment
 
-The workflow in `.github/workflows/deploy-pages.yml` runs the lint, test, and
-production-build gates on Ubuntu, then deploys `dist` to GitHub Pages. It runs
-after every push to `master` and can also be started manually from the Actions
-tab. Vite receives the Pages base path from GitHub, so the same workflow works
-with the default project URL without hard-coding the repository owner or name.
+Merging into `master` is the whole release process. The workflow in
+`.github/workflows/deploy-pages.yml` runs lint, tests, and the production
+build; then applies any new files in `migrations/` to the production D1
+database; then deploys `dist` and the `functions/` API to Cloudflare Pages. A
+failure at any step stops the ones after it. Nothing runs for pull requests
+or other branches. The workflow can also be started manually from the Actions
+tab.
 
-Before the first deployment, open the GitHub repository's **Settings > Pages**
-screen and select **GitHub Actions** under **Build and deployment > Source**.
-Then push `master`, or run **CI and deploy to GitHub Pages** from the Actions
-tab. The completed deployment job displays the temporary site URL; for this
-repository it is expected to be `https://lee-cha-dev.github.io/rfm/`.
-
-The workflow copies the built entry point to `404.html` because GitHub Pages
-does not support SPA rewrite rules. This lets bookmarked and refreshed routes
-such as `/rfm/about` boot React Router correctly. No custom domain, `CNAME`,
-server, secret, or self-hosted Ubuntu instance is required.
+One-time setup of the database, the Pages project, and the secrets is in
+[`docs/planning/setup_d1.md`](docs/planning/setup_d1.md).
 
 ## Source architecture
 
@@ -424,7 +418,7 @@ Travel). Locally, Wrangler keeps it as a SQLite file under `.wrangler/state`.
 | `SESSION_SECRET` | secret | 32+ random characters that sign session cookies |
 | `DB` | `wrangler.toml` | D1 binding to the `rfm-blog` database |
 
-Locally these come from `.env` (see `.env.example`); `.env`, `.dev.vars`, and
+Locally these come from `.env`; `.env`, `.dev.vars`, and
 `.wrangler/` are git-ignored. Generate a session secret with
 `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`.
 If any secret is missing, sign-in fails closed with a "not configured" message.
@@ -461,27 +455,17 @@ Open `http://localhost:5173/blog`. The proxy keeps the browser's host, so the
 OAuth redirect URI, cookies, and same-origin checks all use
 `http://localhost:5173`.
 
-### Cloudflare setup (once)
+### Cloudflare setup and deployment
 
-These steps follow Cloudflare's current D1 and Pages documentation.
+First-time setup (D1 database, Pages project, secrets, and the GitHub Actions
+token) is a step-by-step walkthrough in
+[`docs/planning/setup_d1.md`](docs/planning/setup_d1.md).
 
-1. `npx wrangler login`
-2. `npx wrangler d1 create rfm-blog`. When Wrangler offers to add the binding
-   for you, answer **No**, and paste the printed `database_id` into
-   `wrangler.toml` instead (the binding there is already named `DB`).
-3. Set `name` in `wrangler.toml` to your Pages project's name. With
-   `pages_build_output_dir` present, `wrangler.toml` becomes the source of truth
-   for the project's build output, compatibility date, and bindings.
-4. `npm run db:migrate:remote` to create the tables in production.
-5. Add the four secrets, either in the dashboard (**Workers & Pages → your
-   project → Settings → Variables and Secrets**, choosing **Encrypt**) or with
-   `npx wrangler pages secret put <NAME> --project-name <project>`. Set them
-   before the deployment that uses them.
-6. Redeploy: push to the production branch, or run
-   `npm run build && npx wrangler pages deploy`.
-
-Add future schema changes as new numbered files in `migrations/` and apply
-them with `db:migrate:local` and `db:migrate:remote`.
+After that, production is never migrated or deployed by hand. Add schema
+changes as new numbered files in `migrations/`, try them with
+`npm run db:migrate:local`, and merge into `master`: the workflow applies them
+to production before it deploys the code that needs them. Never edit a
+migration that has already been merged; add a new file instead.
 
 ### Tests
 

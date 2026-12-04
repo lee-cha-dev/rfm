@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { Button, Heading, Layout, List, Navigation, RouteLink, Section, Text } from './base/index.js'
+import AdminConfirmDialog from './AdminConfirmDialog.jsx'
 import { adminEditPostPath, ROUTES } from '../config/routes.js'
 import './AdminShell.css'
 
@@ -24,12 +25,13 @@ function isActive(href, pathname) {
  * Lays out the signed-in blog admin across the full screen width: a sticky
  * left-hand navigation panel (New Blog, Drafts, Schedule, Blogs, Recently deleted, Blog Settings, recently opened
  * posts, sign-out) at the far left, and the active panel filling the rest.
+ * Signing out is confirmed first so a stray click does not end the session.
  * Below 1280px the navigation becomes a compact bar above the panel.
  *
  * @param {object} props The shell properties.
  * @param {{displayName: string, email: string}} props.author The signed-in author.
  * @param {readonly {id: number, title: string}[]} props.recentPosts Recently opened posts on this browser.
- * @param {() => void} props.onSignOut Signs out.
+ * @param {() => (void|Promise<void>)} props.onSignOut Signs out, once confirmed.
  * @param {import('react').ReactNode} props.children The active panel.
  * @returns {import('react').JSX.Element} The admin layout.
  * @author Lee Charles
@@ -38,6 +40,19 @@ function isActive(href, pathname) {
  */
 function AdminShell({ author, recentPosts, onSignOut, children }) {
   const { pathname } = useLocation()
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+
+  async function confirmSignOut() {
+    setSigningOut(true)
+    try {
+      await onSignOut()
+    } finally {
+      // Signing out normally unmounts this shell; reset in case it does not.
+      setSigningOut(false)
+      setConfirmingSignOut(false)
+    }
+  }
 
   // The pinned side panels may use the space from the header down to 16px
   // above whichever comes first, the window bottom or the footer. Publishing
@@ -113,12 +128,23 @@ function AdminShell({ author, recentPosts, onSignOut, children }) {
 
           <Layout className="admin-shell__footer">
             <RouteLink to={ROUTES.blog} variant="text">View the blog</RouteLink>
-            <Button variant="ghost" onClick={onSignOut}>Sign out</Button>
+            <Button variant="ghost" onClick={() => setConfirmingSignOut(true)}>Sign out</Button>
           </Layout>
         </Layout>
 
         <Layout className="admin-shell__content">{children}</Layout>
       </Layout>
+
+      <AdminConfirmDialog
+        open={confirmingSignOut}
+        title="Sign out?"
+        message="You will need to sign in with Google again to manage the blog. Unsaved changes stay in this browser."
+        confirmLabel="Sign out"
+        tone="primary"
+        busy={signingOut}
+        onConfirm={confirmSignOut}
+        onCancel={() => setConfirmingSignOut(false)}
+      />
     </Section>
   )
 }

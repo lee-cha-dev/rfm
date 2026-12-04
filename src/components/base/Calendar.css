@@ -196,6 +196,24 @@
   border-bottom: 0;
 }
 
+/* Corner days follow the grid's rounded corners (its radius less its border),
+   so the selection ring curves with them instead of being clipped square. */
+.calendar__day:first-child {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+}
+
+.calendar__day:nth-child(7) {
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+.calendar__day:nth-last-child(7) {
+  border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+}
+
+.calendar__day:last-child {
+  border-bottom-right-radius: calc(var(--radius-lg) - 1px);
+}
+
 .calendar__day--outside {
   background: var(--color-paper);
 }
