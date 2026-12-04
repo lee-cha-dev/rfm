@@ -6,160 +6,111 @@ When every step here is done, the only thing you ever do again is **merge into
 
 1. lints, tests, and builds the site;
 2. applies any new files in `migrations/` to the production D1 database;
-3. deploys the site and the `/api` Pages Functions to Cloudflare Pages.
+3. deploys the site and the `/api` code to the `rfm` Cloudflare Worker.
 
 If step 1 or 2 fails, nothing is deployed. You never run
 `npm run db:migrate:remote` by hand, including for the very first migration.
 
-Do the steps in order. Steps 1–5 happen in a terminal and two dashboards.
-Step 6 is the only file you edit. Step 7 is already done. Step 8 is the merge.
+Do the steps in order. Steps 1–4 happen in the Cloudflare and GitHub websites.
+Steps 5 and 6 are already done in the repository. Step 7 is the merge. Step 8,
+the app secrets, can only be done after that first merge.
 
 | Value used below | Meaning |
 | --- | --- |
-| `rfm` | The Cloudflare Pages project name (`name` in `wrangler.toml`) |
+| `rfm` | The Cloudflare Worker's name (`name` in `wrangler.toml`) |
 | `rfm-blog` | The D1 database name (`database_name` in `wrangler.toml`) |
 | `master` | The production branch |
 
 ---
 
-## Step 1: Log in to Cloudflare
+Steps 1–4 and 8 are all done in the browser, at `https://dash.cloudflare.com` and on
+GitHub. No command line is needed. Cloudflare renames menu items now and then;
+if a label differs slightly, the nearest match is the one meant.
 
-```bash
-npx wrangler login
-npx wrangler whoami
-```
+## Step 1: Copy your Account ID
 
-`login` opens a browser. `whoami` prints a table with your **Account ID**.
-Copy it; you need it in step 5.
+1. Sign in at `https://dash.cloudflare.com`.
+2. In the left sidebar open **Workers & Pages**.
+3. On the right of that page, under **Account details**, copy the
+   **Account ID** (32 letters and digits).
+
+Keep it; you need it in step 4.
 
 ## Step 2: Create the D1 database
 
-```bash
-npx wrangler d1 create rfm-blog
-```
+1. Left sidebar → **Storage & Databases → D1 SQL Database**.
+2. **Create Database**.
+3. Name: `rfm-blog` (exactly). Leave the location on automatic.
+4. **Create**.
+5. On the database's page, copy the **Database ID** (a UUID). It is already in
+   `wrangler.toml` (step 5).
 
-- If Wrangler offers to add the binding to your config for you, answer **No**.
-- Copy the `database_id` it prints (a UUID).
+Do **not** create any tables or run anything in the console. The first merge
+creates the whole schema from `migrations/`.
 
-If you ever lose it: `npx wrangler d1 list`.
+## Step 3: Stop Cloudflare deploying on its own
 
-Do **not** run any migration now. CI applies all five existing migrations on
-the first merge.
+`rfm` is a Cloudflare **Worker** connected to the GitHub repository. Today
+Cloudflare builds and deploys it on every push with `npx wrangler deploy`.
+That has to stop, or every merge is deployed twice and one of those deploys
+skips the database migrations.
 
-## Step 3: Make sure the Pages project exists
+1. **Workers & Pages → rfm → Settings → Builds**.
+2. Turn **Disable builds** on.
 
-```bash
-npx wrangler pages project list
-```
+Leave everything else on that page as it is (repository, production branch,
+build and deploy commands, API token). GitHub Actions is now the only thing
+that deploys.
 
-**If `rfm` is not in the list**, create it:
+Then, on the same Settings page, check **Domains & Routes**:
+`rosfamilyclinic.com` must be listed. Admin sign-in only works on that
+address, the one origin registered with Google; signing in from the
+`*.workers.dev` address is refused by Google, which is expected.
 
-```bash
-npx wrangler pages project create rfm --production-branch master
-```
+## Step 4: Give GitHub Actions access to Cloudflare
 
-**If a project already exists under a different name**, either use that name
-everywhere this document says `rfm` (including `name` in `wrangler.toml` and
-`--project-name` in the workflow), or create `rfm` as above.
-
-**If the existing project is connected to GitHub** (Cloudflare builds it
-itself on every push), turn that off so the site is not deployed twice and
-never deployed without its migrations: dashboard → **Workers & Pages → the
-project → Settings → Build → Branch control**, and disable automatic
-deployments for both production and preview branches. GitHub Actions becomes
-the only thing that deploys.
-
-Admin sign-in only works on `https://rosfamilyclinic.com`, the one origin
-registered with Google. Confirm that domain is attached to this project:
-dashboard → **Workers & Pages → rfm → Custom domains**. Signing in from the
-`*.pages.dev` address is refused by Google, which is expected.
-
-## Step 4: Set the four production secrets on the Pages project
-
-The Functions read exactly these four names (`functions/_lib/auth.js`). Your
-local `.env` is git-ignored and never reaches Cloudflare, so each one has to
-be set on the Pages project once. The names are case-sensitive.
-
-Run each command and paste the value when prompted. Paste the bare value: no
-quotes, no `NAME=` prefix.
-
-```bash
-npx wrangler pages secret put GOOGLE_CLIENT_ID --project-name rfm
-npx wrangler pages secret put GOOGLE_OAUTH_KEY --project-name rfm
-npx wrangler pages secret put ALLOWED_EMAILS   --project-name rfm
-npx wrangler pages secret put SESSION_SECRET   --project-name rfm
-```
-
-| Secret | Value | What the code requires |
-| --- | --- | --- |
-| `GOOGLE_CLIENT_ID` | Copy from `.env`. OAuth client ID, ends in `.apps.googleusercontent.com` | Not empty; the client that already lists `https://rosfamilyclinic.com/api/auth/google/callback` as a redirect URI |
-| `GOOGLE_OAUTH_KEY` | Copy from `.env`. OAuth client secret, starts with `GOCSPX-` | Not empty; must belong to the same client |
-| `ALLOWED_EMAILS` | Copy from `.env`, or the production list of admins | Comma-separated, at least one address; case and spaces around commas are ignored |
-| `SESSION_SECRET` | Copy from `.env` | At least 32 characters |
-
-All four are a straight copy from `.env`: one set of values, local and
-production.
-
-These commands set the **production** environment, which is the only one this
-pipeline deploys to. The dashboard does the same thing if you prefer it:
-**Workers & Pages → rfm → Settings → Variables and Secrets → Add**, type
-**Secret**, environment **Production**.
-
-Check all four are listed (values are never shown again):
-
-```bash
-npx wrangler pages secret list --project-name rfm
-```
-
-If any of the four is missing or too short, the site still loads but sign-in
-fails closed with "Administrator sign-in is not configured on this server."
-`DB` is not a secret: it comes from `wrangler.toml` (step 6).
-
-These live in Cloudflare and survive every deploy. You only come back here to
-change who is in `ALLOWED_EMAILS`.
-
-## Step 5: Give GitHub Actions access to Cloudflare
-
-### 5a. Create an API token
+### 4a. Create an API token
 
 Cloudflare dashboard → profile icon → **My Profile → API Tokens → Create
 Token → Custom token**:
 
 - **Permissions**
-  - Account → **Cloudflare Pages** → **Edit**
+  - Account → **Workers Scripts** → **Edit**
   - Account → **D1** → **Edit**
+  - Account → **Account Settings** → **Read**
+  - User → **User Details** → **Read**
 - **Account Resources**: Include → your account
 - No expiry (or set a reminder; when it expires, deploys fail until replaced)
 
 Create it and copy the token. It is shown once.
 
-### 5b. Store it in the GitHub repository
+### 4b. Store it in the GitHub repository
 
 In the browser: repository → **Settings → Secrets and variables → Actions →
 New repository secret**. Add exactly these two names:
 
 | Name | Value |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | The token from 5a |
+| `CLOUDFLARE_API_TOKEN` | The token from 4a |
 | `CLOUDFLARE_ACCOUNT_ID` | The Account ID from step 1 |
 
-## Step 6: Put the real database id in `wrangler.toml`
+## Step 5: The database id in `wrangler.toml` (already done)
 
-Replace the placeholder and delete the two comment lines above it:
+`wrangler.toml` now carries the real id of the `rfm-blog` database:
 
 ```toml
 [[d1_databases]]
 binding = "DB"
 database_name = "rfm-blog"
-database_id = "<the UUID from step 2>"
+database_id = "03d3825f-0be6-4c9d-9620-899513e4922b"
 migrations_dir = "migrations"
 ```
 
-The id is not a secret and must be committed: both the deploy and the
-migration step read it from this file. Also confirm `name = "rfm"` at the top
-matches the project from step 3.
+The id is not a secret and is committed: both the deploy and the migration
+step read it from this file. The only thing to confirm is that `name = "rfm"`
+at the top matches the Worker's name in the dashboard, which it does.
 
-## Step 7: The workflow (already applied on this branch)
+## Step 6: The workflow (already applied on this branch)
 
 `.github/workflows/deploy-pages.yml` already contains exactly this. There is
 nothing to edit; it is shown so you can see what runs:
@@ -235,8 +186,8 @@ jobs:
       - name: Apply database migrations
         run: npx wrangler d1 migrations apply rfm-blog --remote
 
-      - name: Deploy site and API to Cloudflare Pages
-        run: npx wrangler pages deploy dist --project-name rfm --branch master
+      - name: Deploy site and API to the Cloudflare Worker
+        run: npx wrangler deploy
 ```
 
 What this does:
@@ -249,14 +200,14 @@ What this does:
   once and a merge with no new migration is a no-op. In CI it does not prompt.
 - **A failed migration stops the deploy**, so new code never goes live against
   a schema it does not have. Wrangler rolls the failed file back.
-- The deploy uploads `dist` plus the `functions/` directory, and reads the D1
-  binding from `wrangler.toml`.
+- The deploy compiles `functions/` into the Worker script, uploads it with
+  `dist`, and reads the D1 binding from `wrangler.toml`.
 - **Run workflow** on the Actions tab redeploys `master` manually if needed.
 
 The workflow never needs editing for a new migration. It applies whatever
 is in `migrations/` that production has not yet run.
 
-## Step 8: Merge and confirm
+## Step 7: Merge
 
 Merge the branch into `master`, then watch the run on the repository's
 **Actions** tab.
@@ -270,9 +221,55 @@ Then check production:
 1. `https://rosfamilyclinic.com/api/blog` returns JSON, not a 503
    `database_not_configured`.
 2. `/blog` loads with no posts and no error.
-3. `/admin` → *Continue with Google* with an address in `ALLOWED_EMAILS` signs
-   you in; a different account is refused.
-4. Create, publish, and delete a test post.
+
+The site and the public blog are live at this point. Admin sign-in answers
+"Administrator sign-in is not configured on this server." until step 8.
+
+## Step 8: Set the four production secrets on the Worker
+
+This has to come **after** the first merge. Until then the Worker is only
+static files, and the dashboard refuses with "Variables cannot be added to a
+Worker that only has static assets." Step 7 deploys the API code, which
+unlocks it.
+
+The Functions read exactly these four names (`functions/_lib/auth.js`). Your
+local `.env` is git-ignored and never reaches Cloudflare, so each one has to
+be set on the Worker once.
+
+1. **Workers & Pages → rfm → Settings**.
+2. **Variables and Secrets → Add**. This is the section near the top of
+   Settings, not the one inside **Builds** (that one is only for build time).
+3. Type: **Secret**. (Not *Text*: a secret is encrypted and hidden after
+   saving.)
+4. Variable name: one of the four names below, exactly, in capitals.
+5. Value: the bare value from `.env`. No quotes, no `NAME=` prefix, no
+   trailing space.
+6. **Deploy** (or **Save**). Repeat until all four are listed. Each save
+   redeploys the current site with the new secret, which is harmless.
+
+| Secret | Value | What the code requires |
+| --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | Copy from `.env`. OAuth client ID, ends in `.apps.googleusercontent.com` | Not empty; the client that already lists `https://rosfamilyclinic.com/api/auth/google/callback` as a redirect URI |
+| `GOOGLE_OAUTH_KEY` | Copy from `.env`. OAuth client secret, starts with `GOCSPX-` | Not empty; must belong to the same client |
+| `ALLOWED_EMAILS` | Copy from `.env`, or the production list of admins | Comma-separated, at least one address; case and spaces around commas are ignored |
+| `SESSION_SECRET` | Copy from `.env` | At least 32 characters |
+
+All four are a straight copy from `.env`: one set of values, local and
+production.
+
+When you are done, the Variables and Secrets list shows all four names with
+hidden values. Do **not** add anything for the database here: the `DB` binding
+comes from `wrangler.toml` (step 5).
+
+Each secret takes effect the moment it is saved; no redeploy or merge is
+needed. They survive every later deploy. You only come back here to change who
+is in `ALLOWED_EMAILS`.
+
+Then confirm sign-in:
+
+1. `https://rosfamilyclinic.com/admin` → *Continue with Google* with an
+   address in `ALLOWED_EMAILS` signs you in; a different account is refused.
+2. Create, publish, and delete a test post.
 
 Setup is finished. Nothing above is repeated.
 
@@ -309,11 +306,13 @@ Three rules keep this hands-off:
 | Lint, test, and build | Unchanged | Fix and merge again |
 | Apply database migrations | Unchanged (the failed file is rolled back; earlier files in the same run stay applied) | Fix the SQL in a new commit and merge |
 | Deploy | New schema, previous code still live | Re-run the job from the Actions tab |
-| Any step, with an authentication error | Unchanged | The API token expired or was revoked: repeat step 5 |
+| Any step, with an authentication error | Unchanged | The API token expired or was revoked: repeat step 4 |
 
 ### Undoing a bad migration or bad data
 
-D1 keeps 30 days of point-in-time history (Time Travel):
+D1 keeps 30 days of point-in-time history (Time Travel). This emergency
+restore is the one task here with no dashboard button: it needs a terminal in
+this repository, after a one-time `npx wrangler login`.
 
 ```bash
 npx wrangler d1 time-travel info rfm-blog
@@ -334,9 +333,8 @@ Dashboard → **Workers & Pages → rfm → Deployments** → the previous deplo
 
 | What | Where | When you touch it |
 | --- | --- | --- |
-| The four app secrets | Cloudflare Pages project (step 4) | Adding or removing an admin, rotating a secret |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secrets (step 5) | Only if the token expires or is revoked |
+| The four app secrets | The `rfm` Worker's settings (step 8) | Adding or removing an admin, rotating a secret |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secrets (step 4) | Only if the token expires or is revoked |
 | OAuth redirect URIs | Google Cloud Console (already set for `https://rosfamilyclinic.com`) | Only when the site's domain changes |
 
-A changed Pages secret takes effect on the next deploy: re-run the workflow
-from the Actions tab after changing one.
+A secret changed in the dashboard takes effect as soon as you save it there.

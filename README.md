@@ -6,7 +6,7 @@ mobile navigation, first-viewport hero, live clinic-hours status, contact
 shortcuts, platform-aware directions, practice story, grouped services, and
 accepted-insurance matrix on top of the shared foundation. Dedicated About,
 Blog, FAQ, and Privacy routes reuse that same clinic content. The Blog is backed
-by Cloudflare Pages Functions and a Cloudflare D1 (SQLite) database, with an
+by a Cloudflare Worker and a Cloudflare D1 (SQLite) database, with an
 administrators-only editor at `/admin` (see [Blog and admin](#blog-and-admin)). Services and Hours &
 Location stay on Home, where patients can reach them without opening redundant
 pages. The home page keeps a short FAQ preview and a responsive clinic-contact
@@ -31,12 +31,12 @@ npm run build
 npm run verify
 npm run preview
 
-# Blog API and database (Cloudflare Pages Functions + D1)
-npm run dev:api            # Pages Functions + local D1 on http://127.0.0.1:8788
+# Blog API and database (Cloudflare Worker + D1)
+npm run dev:api            # Worker (API + built site) + local D1 on http://127.0.0.1:8788
 npm run db:migrate:local   # apply migrations/ to the local D1 database
 npm run db:migrate:remote  # production D1; CI runs this on every merge to master
 npm run test:api           # API tests only
-npm run preview:pages      # production build served by Pages locally
+npm run preview:pages      # production build served by the Worker locally
 ```
 
 `npm run dev` starts the development server. `npm run build` creates the
@@ -50,12 +50,13 @@ the complete lint, test, and production-build gate.
 Merging into `master` is the whole release process. The workflow in
 `.github/workflows/deploy-pages.yml` runs lint, tests, and the production
 build; then applies any new files in `migrations/` to the production D1
-database; then deploys `dist` and the `functions/` API to Cloudflare Pages. A
+database; then deploys `dist` and the `functions/` API to the `rfm`
+Cloudflare Worker. A
 failure at any step stops the ones after it. Nothing runs for pull requests
 or other branches. The workflow can also be started manually from the Actions
 tab.
 
-One-time setup of the database, the Pages project, and the secrets is in
+One-time setup of the database, the Worker, and the secrets is in
 [`docs/planning/setup_d1.md`](docs/planning/setup_d1.md).
 
 ## Source architecture
@@ -432,8 +433,7 @@ under **Authorized redirect URIs**:
 ```text
 http://localhost:5173/api/auth/google/callback
 http://localhost:8788/api/auth/google/callback
-https://<your-pages-project>.pages.dev/api/auth/google/callback
-https://<your-custom-domain>/api/auth/google/callback
+https://rosfamilyclinic.com/api/auth/google/callback
 ```
 
 Use `localhost` (not `127.0.0.1`) in the browser so the URI matches. While the
@@ -457,7 +457,7 @@ OAuth redirect URI, cookies, and same-origin checks all use
 
 ### Cloudflare setup and deployment
 
-First-time setup (D1 database, Pages project, secrets, and the GitHub Actions
+First-time setup (D1 database, Worker settings, secrets, and the GitHub Actions
 token) is a step-by-step walkthrough in
 [`docs/planning/setup_d1.md`](docs/planning/setup_d1.md).
 

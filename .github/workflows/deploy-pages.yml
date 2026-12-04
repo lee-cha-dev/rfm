@@ -68,5 +68,5 @@ jobs:
       - name: Apply database migrations
         run: npx wrangler d1 migrations apply rfm-blog --remote
 
-      - name: Deploy site and API to Cloudflare Pages
-        run: npx wrangler pages deploy dist --project-name rfm --branch master
+      - name: Deploy site and API to the Cloudflare Worker
+        run: npx wrangler deploy

@@ -16,7 +16,7 @@ boundary's own render and lifecycle code. Those failures must be handled at
 their local owner if those capabilities are introduced later.
 
 Vite development and preview servers provide history fallback to `index.html`.
-In production, Cloudflare Pages serves `index.html` for any path that is not a
+In production, the Cloudflare Worker serves `index.html` for any path that is not a
 built file or an `/api` Function (its single-page-application behavior when the
 build has no top-level `404.html`), so direct route requests boot React Router.
 Do not add a `404.html` to the build output, or that fallback turns off.
