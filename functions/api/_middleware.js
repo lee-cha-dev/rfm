@@ -22,10 +22,13 @@ export async function onRequest(context) {
 
     // Pages has no scheduled jobs: publish any scheduled drafts that are due
     // before answering, so readers see them from the scheduled time onward.
-    try {
-      await publishDuePosts(context.env.DB)
-    } catch (error) {
-      console.error('Scheduled publishing check failed', error)
+    // Picture files skip the check; a page of pictures should not run it once each.
+    if (!new URL(context.request.url).pathname.startsWith('/api/images/')) {
+      try {
+        await publishDuePosts(context.env.DB)
+      } catch (error) {
+        console.error('Scheduled publishing check failed', error)
+      }
     }
 
     return await context.next()

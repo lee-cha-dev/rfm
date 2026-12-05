@@ -13,6 +13,16 @@ function plain(row) {
   return row ? { ...row } : row
 }
 
+/**
+ * The repository writes numbered parameters (?1, ?2). Some Node releases
+ * reject those when values are passed by position ("column index out of
+ * range"), so numbered statements get their values by number instead.
+ */
+function bindings(sql, params) {
+  if (!/\?\d/.test(sql)) return params
+  return [Object.fromEntries(params.map((param, index) => [index + 1, param]))]
+}
+
 class Statement {
   constructor(db, sql, params = []) {
     this.db = db
@@ -30,9 +40,9 @@ class Statement {
   execute() {
     const statement = this.db.prepare(this.sql)
     if (statement.columns().length > 0) {
-      return { success: true, results: statement.all(...this.params).map(plain), meta: { changes: 0, last_row_id: 0 } }
+      return { success: true, results: statement.all(...bindings(this.sql, this.params)).map(plain), meta: { changes: 0, last_row_id: 0 } }
     }
-    const info = statement.run(...this.params)
+    const info = statement.run(...bindings(this.sql, this.params))
     return {
       success: true,
       results: [],
@@ -45,7 +55,7 @@ class Statement {
   }
 
   async first(column) {
-    const row = plain(this.db.prepare(this.sql).get(...this.params))
+    const row = plain(this.db.prepare(this.sql).get(...bindings(this.sql, this.params)))
     if (!row) return null
     return column ? row[column] : row
   }

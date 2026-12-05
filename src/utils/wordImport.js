@@ -9,21 +9,57 @@
  * underline, and strikethrough (direct, or from character styles such as
  * Strong and Emphasis); links (hyperlinks and HYPERLINK fields); quotes (Quote
  * styles or a left border); divider lines; alignment; tabs; and line breaks.
- * Tracked insertions are kept and deletions dropped. Tables become paragraphs.
- * Pictures, text boxes, comments, and footnotes are skipped and reported.
+ * Tracked insertions are kept and deletions dropped.
+ *
+ * Tables become tables: merged cells, header rows, shading (matched to the
+ * nearest of the blog's shading colors), vertical alignment, column widths,
+ * the table's position, and which borders are drawn. Whatever is inside a cell
+ * is read like the rest of the document. A table inside a table cell, or a
+ * table larger than the editor allows, becomes paragraphs and is reported.
+ *
+ * Pictures become picture blocks placed directly after the text of the
+ * paragraph they sit in. This module does not upload anything: each picture
+ * gets the temporary address "import:<n>" and its bytes are returned beside the
+ * document, for the caller to upload and swap in the real address. Picture
+ * formats the site cannot use (EMF, WMF, TIFF, SVG…), charts, shapes, text
+ * boxes, comments, and footnotes are skipped and reported.
  *
  * .doc (Word 97–2003) is a binary format; its text and paragraphs are read,
- * but not its styles, so headings, lists, and bold come through as plain text.
+ * but not its styles, tables, or pictures, so headings, lists, and bold come
+ * through as plain text and each table cell as a paragraph.
  *
  * The unzip library loads only when a file is imported.
  */
 
+import { IMAGE_LIMITS, IMAGE_WIDTH, TABLE_LIMITS, nearestCellBackground } from '../../shared/richTextSchema.js'
 import { cleanBlocks, extractPostMetadata, nodeText, unquote } from './postMetadata.js'
 import { cleanPastedHtml } from './wordPaste.js'
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const MAX_FILE_BYTES = 20 * 1024 * 1024
+
+// Word measures pictures in EMU (914,400 to the inch) and tables in twips (1,440 to the inch).
+// Picture widths are a share of a 6.5 inch text column: a Letter page with one-inch margins.
+const TEXT_COLUMN_EMU = 5943600
+const EMU_PER_TWIP = 635
+const TWIPS_PER_PIXEL = 15
+const EMU_PER_UNIT = Object.freeze({ pt: 12700, in: 914400, px: 9525, cm: 360000, mm: 36000 })
+
+// The picture formats the site can store, by file extension.
+const MEDIA_TYPES = Object.freeze({
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  webp: 'image/webp',
+  avif: 'image/avif',
+})
+
+function emptyReport() {
+  return { images: 0, tables: 0, notes: 0, comments: 0, picturesKept: 0, tablesTooLarge: 0 }
+}
 
 /** File types the importer accepts, for the file picker. */
 export const IMPORT_ACCEPT = '.docx,.docm,.dotx,.dotm,.doc,.htm,.html,.md,.markdown,.txt'
@@ -158,6 +194,28 @@ function isOn(element) {
   return value === null || !['0', 'false', 'off', 'none'].includes(value.toLowerCase())
 }
 
+/** The first element with this name anywhere inside, whatever its namespace (drawings mix several). */
+function descendant(element, localName) {
+  return element?.getElementsByTagNameNS?.('*', localName)[0] ?? null
+}
+
+function relationshipId(element, name) {
+  return element?.getAttributeNS(R, name) || element?.getAttribute(`r:${name}`) || null
+}
+
+/** Children with this name, looking through the wrappers Word may put around rows and cells. */
+function unwrapped(element, localName, found = []) {
+  for (const node of children(element)) {
+    if (node.localName === localName) found.push(node)
+    else if (['sdt', 'sdtContent', 'customXml', 'ins', 'moveTo'].includes(node.localName)) unwrapped(node, localName, found)
+  }
+  return found
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value))
+}
+
 function parseXml(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   if (doc.getElementsByTagName('parsererror').length) throw new ImportError('This Word file is damaged and could not be read.')
@@ -241,6 +299,112 @@ function readRelationships(xml) {
   return links
 }
 
+/** Turns a relationship target into a path inside the zip, or null when it points outside the file. */
+function resolvePart(folder, target) {
+  if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null
+  const parts = []
+  for (const part of (target.startsWith('/') ? target.slice(1) : `${folder}${target}`).split('/')) {
+    if (part === '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
+  }
+  return parts.join('/')
+}
+
+function safeDecode(path) {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+
+// ---------------------------------------------------------------------------
+// .docx pictures
+
+function widthPercent(emu, context) {
+  if (!(emu > 0)) return IMAGE_WIDTH.default
+  return clamp(Math.round(emu / (context.columnEmu ?? TEXT_COLUMN_EMU) * 100), IMAGE_WIDTH.min, IMAGE_WIDTH.max)
+}
+
+function imageNode(media, { alt, width }) {
+  return {
+    type: 'image',
+    attrs: {
+      src: media.src,
+      alt: String(alt ?? '').replace(/\s+/g, ' ').trim().slice(0, IMAGE_LIMITS.alt),
+      caption: '',
+      width,
+      align: 'center',
+      wrap: false,
+      frame: 'none',
+      href: null,
+      naturalWidth: null,
+      naturalHeight: null,
+    },
+  }
+}
+
+/**
+ * Reads a picture (w:drawing). Returns null for drawings that are not a
+ * usable picture: charts, shapes, linked files, and formats the site cannot
+ * store. `placed` is true when Word floats the picture, so its position comes
+ * from the drawing and not from the paragraph.
+ */
+function readDrawing(drawing, context) {
+  const media = context.media(relationshipId(descendant(drawing, 'blip'), 'embed'))
+  if (!media) return null
+
+  const anchor = descendant(drawing, 'anchor')
+  const docPr = descendant(drawing, 'docPr')
+  // Word's automatic name ("Picture 1") is not alt text; only the description is.
+  const node = imageNode(media, {
+    alt: docPr?.getAttribute('descr'),
+    width: widthPercent(Number(descendant(drawing, 'extent')?.getAttribute('cx')), context),
+  })
+  const link = context.links.get(relationshipId(descendant(docPr, 'hlinkClick'), 'id'))
+  if (link) node.attrs.href = link
+
+  if (anchor) {
+    // A floating picture: text flows around it only when it sits at the left or right edge.
+    const wraps = ['wrapSquare', 'wrapTight', 'wrapThrough'].some((name) => descendant(anchor, name))
+    const side = descendant(descendant(anchor, 'positionH'), 'align')?.textContent.trim()
+    if (wraps && (side === 'left' || side === 'right')) {
+      node.attrs.align = side
+      node.attrs.wrap = true
+    }
+  }
+  return { node, placed: Boolean(anchor) }
+}
+
+/** Reads a picture stored the older way (w:pict with v:imagedata), as Word 2003-era files do. */
+function readLegacyPicture(pict, context) {
+  const data = descendant(pict, 'imagedata')
+  const media = context.media(relationshipId(data, 'id'))
+  if (!media) return null
+
+  const shape = data.parentNode
+  const size = /(?:^|;)\s*width:\s*([\d.]+)\s*(pt|in|px|cm|mm)?/i.exec(shape?.getAttribute?.('style') ?? '')
+  const emu = size ? Number(size[1]) * EMU_PER_UNIT[(size[2] ?? 'px').toLowerCase()] : 0
+  return { node: imageNode(media, { alt: shape?.getAttribute?.('alt'), width: widthPercent(emu, context) }), placed: false }
+}
+
+/**
+ * Where an in-line picture sits, from its paragraph. Word's centered and
+ * right-aligned paragraphs keep their side. A paragraph that says "left", or a
+ * picture sharing an unaligned paragraph with text, goes left. A picture alone
+ * in a paragraph with no alignment set is centered, as blog pictures usually are.
+ */
+function pictureAlign(pPr, hasText) {
+  const jc = attr(child(pPr, 'jc'), 'val')
+  if (jc === 'center') return 'center'
+  if (jc === 'right' || jc === 'end') return 'right'
+  if (jc === 'left' || jc === 'start') return 'left'
+  return hasText ? 'left' : 'center'
+}
+
+// ---------------------------------------------------------------------------
+// .docx paragraphs
+
 const HEADING_BY_OUTLINE = [2, 3, 4, 4, 4, 4, 4, 4, 4]
 
 function paragraphRole(pPr, styles) {
@@ -278,6 +442,7 @@ function paragraphRole(pPr, styles) {
   const jc = attr(child(pPr, 'jc'), 'val')
   role.align = { center: 'center', right: 'right', end: 'right', both: 'justify', distribute: 'justify' }[jc] ?? null
   role.bottomBorder = Boolean(child(child(pPr, 'pBdr'), 'bottom'))
+  role.caption = names.includes('caption')
   return role
 }
 
@@ -286,11 +451,16 @@ function hyperlinkTarget(instruction) {
   return match ? match[1] : null
 }
 
+/**
+ * Reads one Word paragraph into the blocks it becomes: usually one paragraph
+ * or heading, followed by a picture block for each picture inside it.
+ */
 function readParagraph(p, context) {
   const { styles, links, report } = context
   const pPr = child(p, 'pPr')
   const role = paragraphRole(pPr, styles)
   const inline = []
+  const pictures = []
   const fields = []
   const linkStack = []
 
@@ -358,7 +528,16 @@ function readParagraph(p, context) {
         case 'sym':
           break
         case 'drawing':
-        case 'pict':
+        case 'pict': {
+          const picture = node.localName === 'drawing' ? readDrawing(node, context) : readLegacyPicture(node, context)
+          if (picture) {
+            if (!picture.node.attrs.href && currentLink()) picture.node.attrs.href = currentLink()
+            pictures.push(picture)
+          } else {
+            report.images += 1
+          }
+          break
+        }
         case 'object':
           report.images += 1
           break
@@ -423,15 +602,30 @@ function readParagraph(p, context) {
 
   walk(p)
   let content = trimInline(inline)
+  const hasText = inlineHasText(content)
 
-  if (!inlineHasText(content)) {
+  // In Word a picture sits inside a paragraph; here it is a block of its own, placed after that paragraph's text.
+  const pictureItems = pictures.map(({ node, placed }) => {
+    if (!placed) node.attrs.align = pictureAlign(pPr, hasText)
+    return { node, quote: role.quote, standalone: !role.quote }
+  })
+
+  if (!hasText) {
+    if (pictureItems.length) return pictureItems
     // An empty paragraph with only a bottom border is Word's divider line.
-    return role.bottomBorder && !role.numId ? { node: { type: 'horizontalRule' }, standalone: true } : null
+    return role.bottomBorder && !role.numId ? [{ node: { type: 'horizontalRule' }, standalone: true }] : []
   }
 
-  if (role.title) return { node: { type: 'heading', attrs: { level: 2 }, content: headingInline(content), wordTitle: true }, standalone: true }
+  if (role.title) {
+    // Only a Title at the top level of the document can be the post's title.
+    const flag = context.inCell ? {} : { wordTitle: true }
+    return [{ node: { type: 'heading', attrs: { level: 2 }, content: headingInline(content), ...flag }, standalone: true }, ...pictureItems]
+  }
   if (role.heading && !role.numId) {
-    return { node: { type: 'heading', attrs: { level: role.heading, ...(role.align ? { textAlign: role.align } : {}) }, content: headingInline(content) }, standalone: !role.quote, quote: role.quote }
+    return [
+      { node: { type: 'heading', attrs: { level: role.heading, ...(role.align ? { textAlign: role.align } : {}) }, content: headingInline(content) }, standalone: !role.quote, quote: role.quote },
+      ...pictureItems,
+    ]
   }
 
   // Quote styles are usually italic throughout; keep the words, not the styling.
@@ -450,23 +644,206 @@ function readParagraph(p, context) {
     const format = role.numId === 'style-number' ? 'decimal' : role.numId === 'style-bullet' ? 'bullet' : context.numbering(role.numId, role.ilvl)
     list = { level: role.ilvl, ordered: Boolean(format) && format !== 'bullet' && format !== 'none' }
   }
-  return { node: paragraph, list, quote: role.quote }
+  const caption = role.caption && !list && pictureItems.length === 0
+  return [{ node: paragraph, list, quote: role.quote, caption }, ...pictureItems]
+}
+
+// ---------------------------------------------------------------------------
+// .docx tables
+
+function spanOf(element) {
+  const span = Math.floor(Number(attr(element, 'val')))
+  return span >= 1 ? span : 0
+}
+
+/** Counts a table's rows and columns without reading what is in its cells. */
+function measureTable(tbl) {
+  const rows = unwrapped(tbl, 'tr')
+  let columns = 0
+  for (const row of rows) {
+    const trPr = child(row, 'trPr')
+    let width = spanOf(child(trPr, 'gridBefore')) + spanOf(child(trPr, 'gridAfter'))
+    for (const cell of unwrapped(row, 'tc')) width += spanOf(child(child(cell, 'tcPr'), 'gridSpan')) || 1
+    columns = Math.max(columns, width)
+  }
+  return { rows: rows.length, columns }
+}
+
+/** Whether the table's "header row" option is on: the modern attribute, or bit 0x0020 of the older hex value. */
+function firstRowIsHeader(tblPr) {
+  const look = child(tblPr, 'tblLook')
+  if (!look) return false
+  const flag = attr(look, 'firstRow')
+  if (flag !== null) return ['1', 'true', 'on'].includes(flag.toLowerCase())
+  return Boolean(parseInt(attr(look, 'val') ?? '0', 16) & 0x0020)
+}
+
+/** Which of the editor's border choices is closest to the borders set on the table itself. */
+function tableBorders(tblPr) {
+  const borders = child(tblPr, 'tblBorders')
+  if (!borders) return 'all'
+  const drawn = (name) => {
+    const side = child(borders, name)
+    return Boolean(side) && !['none', 'nil'].includes(attr(side, 'val') ?? 'none')
+  }
+  const insideRows = drawn('insideH')
+  const insideColumns = drawn('insideV')
+  if (insideRows && insideColumns) return 'all'
+  if (insideRows) return 'rows'
+  if (insideColumns) return 'all'
+  return ['top', 'left', 'bottom', 'right', 'start', 'end'].some(drawn) ? 'outer' : 'none'
+}
+
+/** Header cells are shown bold anyway, so text that is bold throughout loses the mark. */
+function dropHeaderBold(blocks) {
+  let hasText = false
+  let allBold = true
+  const check = (nodes) => {
+    for (const node of nodes ?? []) {
+      if (node.type === 'text') {
+        hasText = true
+        if (!node.marks?.some((mark) => mark.type === 'bold')) allBold = false
+      } else {
+        check(node.content)
+      }
+    }
+  }
+  check(blocks)
+  if (!hasText || !allBold) return blocks
+  const strip = (node) => (node.type === 'text' ? dropBold(node) : node.content ? { ...node, content: node.content.map(strip) } : node)
+  return blocks.map(strip)
+}
+
+/**
+ * Reads a Word table into a table node. Word stores a cell merged down
+ * several rows as one cell per row (the first marked "restart", the rest
+ * "continue"); here it is one cell with a rowspan, so the continued cells are
+ * dropped. Rows that come out short are padded so every row is the same width.
+ */
+function readTable(tbl, context) {
+  const tblPr = child(tbl, 'tblPr')
+  const grid = children(child(tbl, 'tblGrid'), 'gridCol').map((column) => Number(attr(column, 'w')))
+  const headerFirstRow = firstRowIsHeader(tblPr)
+  const open = [] // open[column]: the cell above that is still being merged downward
+  const rows = []
+
+  const buildCell = (type, column, colspan, tc) => {
+    const twips = grid.slice(column, column + colspan)
+    const sized = twips.length === colspan && twips.every((width) => width > 0)
+    const tcPr = child(tc, 'tcPr')
+    let content = []
+    if (tc) {
+      const items = []
+      const columnEmu = sized ? twips.reduce((sum, width) => sum + width, 0) * EMU_PER_TWIP : undefined
+      readBody(tc, { ...context, inCell: true, columnEmu }, items)
+      content = assemble(items)
+      if (type === 'tableHeader') content = dropHeaderBold(content)
+    }
+    return {
+      type,
+      attrs: {
+        colspan,
+        rowspan: 1,
+        colwidth: sized ? twips.map((width) => clamp(Math.round(width / TWIPS_PER_PIXEL), TABLE_LIMITS.minColumnWidth, TABLE_LIMITS.maxColumnWidth)) : null,
+        background: nearestCellBackground(attr(child(tcPr, 'shd'), 'fill')),
+        verticalAlign: { center: 'middle', bottom: 'bottom' }[attr(child(tcPr, 'vAlign'), 'val')] ?? 'top',
+      },
+      content: content.length ? content : [{ type: 'paragraph' }],
+    }
+  }
+
+  unwrapped(tbl, 'tr').forEach((tr, rowIndex) => {
+    const trPr = child(tr, 'trPr')
+    const type = isOn(child(trPr, 'tblHeader')) || (rowIndex === 0 && headerFirstRow) ? 'tableHeader' : 'tableCell'
+    const cells = []
+    const grown = []
+    let column = 0
+
+    const place = (colspan, tc) => {
+      const merge = child(child(tc, 'tcPr'), 'vMerge')
+      const continued = Boolean(merge) && (attr(merge, 'val') ?? 'continue') !== 'restart'
+      if (continued && open[column]) {
+        open[column].attrs.rowspan += 1
+        grown.push(open[column])
+      } else {
+        const cell = buildCell(type, column, colspan, tc)
+        for (let index = 0; index < colspan; index += 1) open[column + index] = null
+        if (merge && !continued) open[column] = cell
+        cells.push(cell)
+      }
+      column += colspan
+    }
+
+    // Rows may start or end with skipped columns; they become empty cells.
+    if (spanOf(child(trPr, 'gridBefore'))) place(spanOf(child(trPr, 'gridBefore')), null)
+    for (const tc of unwrapped(tr, 'tc')) place(spanOf(child(child(tc, 'tcPr'), 'gridSpan')) || 1, tc)
+    if (spanOf(child(trPr, 'gridAfter'))) place(spanOf(child(trPr, 'gridAfter')), null)
+
+    if (cells.length === 0) {
+      // Every cell continued a merge from above: the row adds nothing, so the merged cells do not grow.
+      for (const cell of grown) cell.attrs.rowspan -= 1
+      return
+    }
+    rows.push({ type, cells, width: column })
+  })
+  if (rows.length === 0) return null
+
+  const columns = Math.max(...rows.map((row) => row.width))
+  const jc = attr(child(tblPr, 'jc'), 'val')
+  return {
+    type: 'table',
+    attrs: {
+      borders: tableBorders(tblPr),
+      banded: false,
+      width: 'full',
+      align: { center: 'center', right: 'right', end: 'right' }[jc] ?? 'left',
+    },
+    content: rows.map(({ type, cells, width }) => ({
+      type: 'tableRow',
+      content: width < columns ? [...cells, buildCell(type, width, columns - width, null)] : cells,
+    })),
+  }
+}
+
+/** The old treatment of a table, still used when it cannot be kept: each cell's blocks, one after another. */
+function flattenTable(tbl, context, items) {
+  for (const row of unwrapped(tbl, 'tr')) {
+    for (const cell of unwrapped(row, 'tc')) readBody(cell, context, items)
+  }
 }
 
 function readBody(element, context, items) {
   for (const node of children(element)) {
     switch (node.localName) {
       case 'p': {
-        const item = readParagraph(node, context)
-        if (item) items.push(item)
+        const read = readParagraph(node, context)
+        // A Caption-styled line directly under a picture is that picture's caption.
+        const previous = items[items.length - 1]
+        if (read.length === 1 && read[0].caption && previous?.node.type === 'image' && !previous.node.attrs.caption) {
+          const caption = nodeText(read[0].node).replace(/\s+/g, ' ').trim()
+          if (caption.length <= IMAGE_LIMITS.caption) {
+            previous.node.attrs.caption = caption
+            break
+          }
+        }
+        items.push(...read)
         break
       }
-      case 'tbl':
-        context.report.tables += 1
-        for (const row of children(node, 'tr')) {
-          for (const cell of children(row, 'tc')) readBody(cell, context, items)
+      case 'tbl': {
+        const size = measureTable(node)
+        if (size.rows === 0 || size.columns === 0) break
+        const tooLarge = size.rows > TABLE_LIMITS.rows || size.columns > TABLE_LIMITS.columns
+        // The editor has no tables inside tables, and limits how large one may be.
+        const table = context.inCell || tooLarge ? null : readTable(node, context)
+        if (table) {
+          items.push({ node: table, standalone: true })
+        } else {
+          context.report.tables += 1
+          if (tooLarge) context.report.tablesTooLarge += 1
+          flattenTable(node, context, items)
         }
         break
+      }
       case 'sdt':
         readBody(child(node, 'sdtContent') ?? node, context, items)
         break
@@ -504,11 +881,28 @@ async function readDocx(buffer) {
 
   const folder = mainPath.includes('/') ? mainPath.slice(0, mainPath.lastIndexOf('/') + 1) : ''
   const fileName = mainPath.slice(folder.length)
-  const report = { images: 0, tables: 0, notes: 0, comments: 0 }
+  const report = emptyReport()
+  const pictures = []
+  const links = readRelationships(text(`${folder}_rels/${fileName}.rels`))
+
+  // Looks up a picture by its relationship id and hands it a temporary address.
+  // Gives null when the picture is linked (not in the file), missing, or in a format the site cannot store.
+  const media = (id) => {
+    const path = resolvePart(folder, id ? links.get(id) : null)
+    if (!path) return null
+    const bytes = files[path] ?? files[safeDecode(path)]
+    const type = MEDIA_TYPES[extensionOf(path)]
+    if (!type || !bytes?.length) return null
+    const picture = { src: `import:${pictures.length + 1}`, bytes, type, name: path.slice(path.lastIndexOf('/') + 1) }
+    pictures.push(picture)
+    return picture
+  }
+
   const context = {
     styles: readStyles(text(`${folder}styles.xml`)),
     numbering: readNumbering(text(`${folder}numbering.xml`)),
-    links: readRelationships(text(`${folder}_rels/${fileName}.rels`)),
+    links,
+    media,
     report,
   }
 
@@ -518,7 +912,7 @@ async function readDocx(buffer) {
   if (body) readBody(body, context, items)
 
   // A divider directly after the details block is part of the header, which postMetadata removes.
-  return { blocks: assemble(items), report, properties: readCoreProperties(text('docProps/core.xml')) }
+  return { blocks: assemble(items), report, pictures, properties: readCoreProperties(text('docProps/core.xml')) }
 }
 
 function readCoreProperties(xml) {
@@ -882,7 +1276,7 @@ function readDoc(buffer) {
   const fcLcb = (index) => [u32(word, 0x9a + index * 8), u32(word, 0x9a + index * 8 + 4)]
   const ccpText = u32(word, 0x004c)
   const [fcClx, lcbClx] = fcLcb(33)
-  const report = { images: 0, tables: 0, notes: 0, comments: 0 }
+  const report = emptyReport()
 
   // Main-document text, with each character's byte position (FC) in the WordDocument stream.
   let position = fcClx
@@ -1120,10 +1514,14 @@ function markdownBlocks(lines) {
 // ---------------------------------------------------------------------------
 // HTML (Word "Web Page", .htm)
 
-function htmlToBlocks(html, schema) {
+function htmlToBlocks(html, schema, report) {
   if (!schema) throw new ImportError('The editor is still loading. Try the upload again in a moment.')
   const cleaned = cleanPastedHtml(html)
   const dom = new DOMParser().parseFromString(cleaned, 'text/html')
+  // A web page's pictures are separate files on the author's computer, which cannot be read from here;
+  // cleanPastedHtml removes them, and they are reported as left out.
+  const before = new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img').length
+  report.images += Math.max(0, before - dom.querySelectorAll('img').length)
   // Word web pages mark the title with class MsoTitle (renamed to h2 by cleanPastedHtml) — keep it as the title.
   return import('@tiptap/pm/model').then(({ DOMParser: ProseMirrorParser }) => {
     const doc = ProseMirrorParser.fromSchema(schema).parse(dom.body)
@@ -1131,21 +1529,42 @@ function htmlToBlocks(html, schema) {
   })
 }
 
+/** Lists every picture block in a document, wherever it is nested. */
+function imageNodes(nodes, found = []) {
+  for (const node of nodes ?? []) {
+    if (node.type === 'image') found.push(node)
+    else if (node.content) imageNodes(node.content, found)
+  }
+  return found
+}
+
 // ---------------------------------------------------------------------------
 
 /**
  * Reads an uploaded file into post details and a body document.
  *
+ * Pictures from a .docx are not uploaded here. Each picture block in the
+ * document has the temporary address "import:<n>", and `pictures` holds the
+ * bytes for each of those addresses; the caller uploads them and replaces the
+ * addresses. Other file types give an empty `pictures` list.
+ *
+ * The report counts what was left out or changed: `images` is pictures and
+ * drawings left out, `picturesKept` is picture blocks in the document,
+ * `tables` is tables turned into paragraphs (`tablesTooLarge` of them because
+ * they were over the editor's size limit), plus footnotes and comments dropped.
+ *
  * @param {File|Blob & {name: string}} file The uploaded file.
  * @param {{schema?: import('@tiptap/pm/model').Schema}} [options] The editor schema, for HTML files.
- * @returns {Promise<{metadata: object, content: {type: 'doc', content: object[]}, report: {images: number, tables: number, notes: number, comments: number}}>} The import.
+ * @returns {Promise<{metadata: object, content: {type: 'doc', content: object[]}, report: {images: number, tables: number, notes: number, comments: number, picturesKept: number, tablesTooLarge: number}, pictures: {src: string, bytes: Uint8Array, type: string, name: string}[]}>} The import.
  * @author Lee Charles
  * @since 20261204
  * @company Lazy Software
  */
 export async function importPostFile(file, { schema } = {}) {
   if (!file) throw new ImportError('Choose a file to upload.')
-  if (file.size > MAX_FILE_BYTES) throw new ImportError('This file is larger than 20 MB. Remove pictures from it in Word, then upload it again.')
+  if (file.size > MAX_FILE_BYTES) {
+    throw new ImportError('This file is larger than 20 MB. In Word, make its pictures smaller (Picture Format, then Compress Pictures), then upload it again.')
+  }
 
   const extension = extensionOf(file.name)
   const buffer = await file.arrayBuffer()
@@ -1154,16 +1573,17 @@ export async function importPostFile(file, { schema } = {}) {
   const isCompound = bytes[0] === 0xd0 && bytes[1] === 0xcf
 
   let blocks
-  let report = { images: 0, tables: 0, notes: 0, comments: 0 }
+  let report = emptyReport()
+  let pictures = []
   let properties = {}
   let frontMatter = null
 
   if (isZip || ['docx', 'docm', 'dotx', 'dotm'].includes(extension)) {
-    ({ blocks, report, properties } = await readDocx(buffer))
+    ({ blocks, report, pictures, properties } = await readDocx(buffer))
   } else if (isCompound || extension === 'doc') {
     ({ blocks, report } = readDoc(buffer))
   } else if (['htm', 'html'].includes(extension)) {
-    blocks = await htmlToBlocks(new TextDecoder().decode(buffer), schema)
+    blocks = await htmlToBlocks(new TextDecoder().decode(buffer), schema, report)
   } else if (['md', 'markdown', 'txt'].includes(extension)) {
     const text = new TextDecoder().decode(buffer).replace(/^\ufeff/, '')
     const lines = text.split(/\r\n|\r|\n/)
@@ -1198,10 +1618,15 @@ export async function importPostFile(file, { schema } = {}) {
   }
   if (body.length === 0 && !metadata.title) throw new ImportError('This file has no text in it.')
 
+  // Only pictures still in the body are returned (one in the details block at the top is dropped with it).
+  const kept = imageNodes(body)
+  const used = new Set(kept.map((node) => node.attrs?.src))
+
   return {
     metadata,
     content: { type: 'doc', content: body.length ? body : [{ type: 'paragraph' }] },
-    report,
+    report: { ...report, picturesKept: kept.length },
+    pictures: pictures.filter((picture) => used.has(picture.src)),
   }
 }
 

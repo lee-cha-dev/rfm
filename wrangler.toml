@@ -15,13 +15,15 @@ main = "./.worker/index.js"
 command = "npx wrangler pages functions build functions --outdir .worker"
 watch_dir = ["functions", "shared"]
 
-# The built site. /api/* goes to the Worker; every other path is a static
-# file, or index.html so React Router can handle it.
+# The built site. /api/* goes to the Worker, and so do blog post pages
+# (/blog/<category>/<title>), where the Worker writes the post's title,
+# summary, and blog image into the page's link-preview tags. Every other path
+# is a static file, or index.html so React Router can handle it.
 [assets]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/blog/*"]
 
 [[d1_databases]]
 binding = "DB"

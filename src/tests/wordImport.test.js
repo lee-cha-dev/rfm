@@ -1,3 +1,5 @@
+import { getSchema } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { buildPostDocx } from '../utils/postDocx.js'
@@ -9,6 +11,13 @@ const p = (...content) => ({ type: 'paragraph', content })
 const h = (level, text) => ({ type: 'heading', attrs: { level }, content: [t(text)] })
 const item = (...content) => ({ type: 'listItem', content })
 const fileOf = (bytes, name) => new File([bytes], name)
+const cell = (type, attrs, ...content) => ({ type, attrs: { colspan: 1, rowspan: 1, colwidth: null, background: null, verticalAlign: 'top', ...attrs }, content })
+const row = (...content) => ({ type: 'tableRow', content })
+const table = (attrs, ...content) => ({ type: 'table', attrs: { borders: 'all', banded: false, width: 'full', align: 'left', ...attrs }, content })
+const image = (attrs) => ({ type: 'image', attrs: { alt: '', caption: '', width: 100, align: 'center', wrap: false, frame: 'none', href: null, naturalWidth: null, naturalHeight: null, ...attrs } })
+
+// A real 1×1 PNG.
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (char) => char.charCodeAt(0))
 
 const TAGS = [
   { id: 1, name: 'General', slug: 'general' },
@@ -142,7 +151,9 @@ describe('importing a Word-authored .docx', () => {
       excerpt: 'What Medicare covers each year.',
     })
     expect(matchCategories(result.metadata, TAGS)).toMatchObject({ tagIds: [5], unknown: ['Podiatry'] })
-    expect(result.report).toMatchObject({ images: 1, tables: 1 })
+    // The table is kept as a table, so nothing is counted as flattened; the empty drawing is left out.
+    expect(result.report).toEqual({ images: 1, tables: 0, notes: 0, comments: 0, picturesKept: 0, tablesTooLarge: 0 })
+    expect(result.pictures).toEqual([])
     expect(result.content.content).toEqual([
       h(2, 'Why it matters'),
       { type: 'paragraph', attrs: { textAlign: 'justify' }, content: [
@@ -156,8 +167,7 @@ describe('importing a Word-authored .docx', () => {
       ] },
       { type: 'bulletList', content: [item(p(t('A bullet from a list style')))] },
       { type: 'blockquote', content: [p(t('Prevention is the point.'))] },
-      p(t('Cell A')),
-      p(t('Cell B')),
+      table({}, row(cell('tableCell', {}, p(t('Cell A'))), cell('tableCell', {}, p(t('Cell B'))))),
       p(t('Done', 'strike')),
     ])
   })
@@ -238,5 +248,282 @@ describe('finding the details block', () => {
 
   it('reads categories from the web address when none are listed', () => {
     expect(matchCategories({ webAddress: 'https://x.test/blog/mens-health/some-post' }, TAGS)).toMatchObject({ tagIds: [4] })
+  })
+})
+
+// A small .docx made by hand: the body XML plus any pictures and their relationships.
+const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+  + 'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+  + 'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:v="urn:schemas-microsoft-com:vml"'
+const wRun = (text, rPr = '') => `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}<w:t xml:space="preserve">${text}</w:t></w:r>`
+const wPara = (inner, pPr = '') => `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${inner}</w:p>`
+const wCell = (inner, tcPr = '') => `<w:tc>${tcPr ? `<w:tcPr>${tcPr}</w:tcPr>` : ''}${inner}</w:tc>`
+
+function docxOf(body, { relationships = '', media = {} } = {}) {
+  const files = {
+    '[Content_Types].xml': strToU8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+    'word/document.xml': strToU8(`<?xml version="1.0"?><w:document ${NS}><w:body>${body}<w:sectPr/></w:body></w:document>`),
+    'word/_rels/document.xml.rels': strToU8(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships}</Relationships>`),
+  }
+  for (const [path, bytes] of Object.entries(media)) files[path] = bytes
+  return zipSync(files)
+}
+
+const imageRel = (id, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${target}"/>`
+const blip = (id) => `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>`
+const inlinePicture = (id, { cx = 2971800, descr = '' } = {}) => '<w:r><w:drawing><wp:inline>'
+  + `<wp:extent cx="${cx}" cy="1000000"/><wp:docPr id="1" name="Picture 1"${descr ? ` descr="${descr}"` : ''}/>${blip(id)}</wp:inline></w:drawing></w:r>`
+
+describe('importing tables from a .docx', () => {
+  it('keeps header rows, merged cells, shading, widths, alignment, and formatting inside cells', async () => {
+    const body = wPara(wRun('Opening line.')) + `<w:tbl>
+      <w:tblPr><w:jc w:val="center"/><w:tblLook w:val="04A0"/></w:tblPr>
+      <w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="4500"/><w:gridCol w:w="1500"/></w:tblGrid>
+      <w:tr>
+        ${wCell(wPara(wRun('Visit', '<w:b/>')), '<w:shd w:val="clear" w:color="auto" w:fill="D9E2F3"/>')}
+        ${wCell(wPara(wRun('What happens', '<w:b/>')), '<w:gridSpan w:val="2"/><w:vAlign w:val="center"/>')}
+      </w:tr>
+      <w:tr>
+        ${wCell(wPara(wRun('Yearly')), '<w:vMerge w:val="restart"/>')}
+        ${wCell(wPara(wRun('Blood ') + wRun('pressure', '<w:i/>')))}
+        ${wCell(wPara(''), '<w:vAlign w:val="bottom"/>')}
+      </w:tr>
+      <w:tr>
+        ${wCell(wPara(''), '<w:vMerge/>')}
+        ${wCell(wPara(wRun('Bring a list'), '<w:pStyle w:val="ListBullet"/>'))}
+        ${wCell(`<w:tbl><w:tr>${wCell(wPara(wRun('Inner one')))}${wCell(wPara(wRun('Inner two')))}</w:tr></w:tbl>${wPara('')}`)}
+      </w:tr>
+    </w:tbl>` + wPara(wRun('Closing line.'))
+    const styles = `<?xml version="1.0"?><w:styles ${NS}><w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/></w:style></w:styles>`
+    const zip = docxOf(body, { media: { 'word/styles.xml': strToU8(styles) } })
+
+    const result = await importPostFile(fileOf(zip, 'Table.docx'))
+
+    expect(result.content.content).toEqual([
+      p(t('Opening line.')),
+      table({ align: 'center' },
+        // "Header row" is on in the table's options (bit 0x0020 of 04A0), so the first row is a header; its bold is implied.
+        row(
+          cell('tableHeader', { colwidth: [200], background: 'blue' }, p(t('Visit'))),
+          cell('tableHeader', { colspan: 2, colwidth: [300, 100], verticalAlign: 'middle' }, p(t('What happens'))),
+        ),
+        row(
+          cell('tableCell', { rowspan: 2, colwidth: [200] }, p(t('Yearly'))),
+          cell('tableCell', { colwidth: [300] }, p(t('Blood '), t('pressure', 'italic'))),
+          cell('tableCell', { colwidth: [100], verticalAlign: 'bottom' }, { type: 'paragraph' }),
+        ),
+        row(
+          cell('tableCell', { colwidth: [300] }, { type: 'bulletList', content: [item(p(t('Bring a list')))] }),
+          // A table inside a cell becomes paragraphs, and is counted.
+          cell('tableCell', { colwidth: [100] }, p(t('Inner one')), p(t('Inner two'))),
+        ),
+      ),
+      p(t('Closing line.')),
+    ])
+    expect(result.report).toMatchObject({ tables: 1, tablesTooLarge: 0 })
+  })
+
+  it('reads header rows marked on the row, the newer first-row flag, and the borders set on the table', async () => {
+    const twoRows = (tblPr, trPr = '') => `<w:tbl><w:tblPr>${tblPr}</w:tblPr>
+      <w:tr>${trPr ? `<w:trPr>${trPr}</w:trPr>` : ''}${wCell(wPara(wRun('A')))}</w:tr><w:tr>${wCell(wPara(wRun('B')))}</w:tr></w:tbl>`
+    const body = wPara(wRun('Three tables follow.'))
+      + twoRows('<w:tblBorders><w:top w:val="single"/><w:bottom w:val="single"/><w:insideH w:val="single"/><w:insideV w:val="nil"/></w:tblBorders><w:tblLook w:firstRow="0" w:val="04A0"/>')
+      + wPara(wRun('Between.'))
+      + twoRows('<w:jc w:val="right"/><w:tblBorders><w:top w:val="single"/><w:left w:val="single"/><w:insideH w:val="none"/></w:tblBorders><w:tblLook w:firstRow="1"/>')
+      + wPara(wRun('Between again.'))
+      + twoRows('<w:tblBorders><w:top w:val="none"/></w:tblBorders>', '<w:tblHeader/>')
+
+    const { content } = await importPostFile(fileOf(docxOf(body), 'Tables.docx'))
+    const tables = content.content.filter((node) => node.type === 'table')
+
+    expect(tables.map((node) => node.attrs)).toEqual([
+      { borders: 'rows', banded: false, width: 'full', align: 'left' },
+      { borders: 'outer', banded: false, width: 'full', align: 'right' },
+      { borders: 'none', banded: false, width: 'full', align: 'left' },
+    ])
+    expect(tables.map((node) => node.content.map((tableRow) => tableRow.content[0].type))).toEqual([
+      ['tableCell', 'tableCell'],
+      ['tableHeader', 'tableCell'],
+      ['tableHeader', 'tableCell'],
+    ])
+  })
+
+  it('turns a table wider than the editor allows into paragraphs and reports it', async () => {
+    const cells = Array.from({ length: 21 }, (_, index) => wCell(wPara(wRun(`C${index + 1}`)))).join('')
+    const body = wPara(wRun('A very wide table follows.')) + `<w:tbl><w:tr>${cells}</w:tr></w:tbl>`
+
+    const result = await importPostFile(fileOf(docxOf(body), 'Wide.docx'))
+
+    expect(result.content.content).toHaveLength(22)
+    expect(result.content.content[1]).toEqual(p(t('C1')))
+    expect(result.content.content.some((node) => node.type === 'table')).toBe(false)
+    expect(result.report).toMatchObject({ tables: 1, tablesTooLarge: 1 })
+  })
+})
+
+describe('importing pictures from a .docx', () => {
+  it('places a picture after its paragraph text and returns its bytes for uploading', async () => {
+    const body = wPara(wRun('First paragraph.'))
+      + wPara(wRun('Text before the picture.') + inlinePicture('rId5', { descr: 'A nurse taking blood pressure' }) + wRun(' Text after it.'))
+      + wPara(wRun('Last paragraph.'))
+    const zip = docxOf(body, { relationships: imageRel('rId5', 'media/image1.png'), media: { 'word/media/image1.png': PNG } })
+
+    const result = await importPostFile(fileOf(zip, 'Picture.docx'))
+
+    expect(result.content.content).toEqual([
+      p(t('First paragraph.')),
+      p(t('Text before the picture. Text after it.')),
+      // 2,971,800 EMU is half of a 6.5 inch column; it shares a left-aligned paragraph with text, so it sits left.
+      image({ src: 'import:1', alt: 'A nurse taking blood pressure', width: 50, align: 'left' }),
+      p(t('Last paragraph.')),
+    ])
+    expect(result.pictures).toEqual([{ src: 'import:1', bytes: PNG, type: 'image/png', name: 'image1.png' }])
+    expect(result.report).toMatchObject({ images: 0, picturesKept: 1 })
+  })
+
+  it('reads alignment, floating pictures, links, captions, old-style pictures, and pictures in table cells', async () => {
+    const floating = '<w:r><w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:align>right</wp:align></wp:positionH>'
+      + `<wp:extent cx="1485900" cy="1000000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="2" name="Picture 2"><a:hlinkClick r:id="rId9"/></wp:docPr>${blip('rId6')}</wp:anchor></w:drawing></w:r>`
+    const legacy = '<w:r><w:pict><v:shape style="width:234pt;height:100pt" alt="Clinic sign"><v:imagedata r:id="rId7"/></v:shape></w:pict></w:r>'
+    const body = wPara(wRun('Intro.'))
+      + wPara(inlinePicture('rId5', { cx: 5943600 }))
+      + wPara(wRun('Figure 1: The waiting room'), '<w:pStyle w:val="Caption"/>')
+      + wPara(floating + wRun('Wrapped text.'))
+      + wPara(legacy, '<w:jc w:val="right"/>')
+      + `<w:tbl><w:tblGrid><w:gridCol w:w="4680"/></w:tblGrid><w:tr>${wCell(wPara(inlinePicture('rId5', { cx: 1485900 }), '<w:jc w:val="center"/>'))}</w:tr></w:tbl>`
+    const styles = `<?xml version="1.0"?><w:styles ${NS}><w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:rPr><w:i/></w:rPr></w:style></w:styles>`
+    const zip = docxOf(body, {
+      relationships: imageRel('rId5', 'media/image1.png') + imageRel('rId6', '/word/media/photo.JPG') + imageRel('rId7', 'media/sign.gif')
+        + '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.org/" TargetMode="External"/>',
+      media: { 'word/media/image1.png': PNG, 'word/media/photo.JPG': PNG, 'word/media/sign.gif': PNG, 'word/styles.xml': strToU8(styles) },
+    })
+
+    const result = await importPostFile(fileOf(zip, 'Pictures.docx'))
+
+    expect(result.content.content).toEqual([
+      p(t('Intro.')),
+      // Alone in a paragraph with no alignment set: centered. The Caption-styled line under it is its caption.
+      image({ src: 'import:1', width: 100, align: 'center', caption: 'Figure 1: The waiting room' }),
+      p(t('Wrapped text.')),
+      image({ src: 'import:2', width: 25, align: 'right', wrap: true, href: 'https://example.org/' }),
+      image({ src: 'import:3', width: 50, align: 'right', alt: 'Clinic sign' }),
+      // Inside a cell the width is a share of the cell (3.25 inches here), not of the page.
+      table({}, row(cell('tableCell', { colwidth: [312] }, image({ src: 'import:4', width: 50, align: 'center' })))),
+    ])
+    expect(result.pictures.map(({ src, type, name }) => ({ src, type, name }))).toEqual([
+      { src: 'import:1', type: 'image/png', name: 'image1.png' },
+      { src: 'import:2', type: 'image/jpeg', name: 'photo.JPG' },
+      { src: 'import:3', type: 'image/gif', name: 'sign.gif' },
+      { src: 'import:4', type: 'image/png', name: 'image1.png' },
+    ])
+    expect(result.report).toMatchObject({ images: 0, picturesKept: 4 })
+  })
+
+  it('leaves out pictures in formats the site cannot use, and counts them', async () => {
+    const linked = '<w:r><w:drawing><wp:inline><wp:extent cx="1000" cy="1000"/><wp:docPr id="3" name="Picture 3"/>'
+      + '<a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:link="rId8"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+    const body = wPara(wRun('A chart follows.') + inlinePicture('rId5')) + wPara(inlinePicture('rId6')) + wPara(linked) + wPara(wRun('The end.'))
+    const zip = docxOf(body, {
+      relationships: imageRel('rId5', 'media/image1.emf') + imageRel('rId6', 'media/missing.png')
+        + '<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="file:///C:/photo.png" TargetMode="External"/>',
+      media: { 'word/media/image1.emf': PNG },
+    })
+
+    const result = await importPostFile(fileOf(zip, 'Chart.docx'))
+
+    expect(result.content.content).toEqual([p(t('A chart follows.')), p(t('The end.'))])
+    expect(result.pictures).toEqual([])
+    expect(result.report).toMatchObject({ images: 3, picturesKept: 0 })
+  })
+})
+
+describe('tables and pictures made by "Download as Word"', () => {
+  const postOf = (content) => ({
+    title: 'Round trip', slug: 'general/round-trip', status: 'draft', author: { displayName: 'Lee Charles' }, tags: [],
+    content: { type: 'doc', content },
+  })
+  const roundTrip = async (content, loadImage) => {
+    const blob = await buildPostDocx(postOf(content), { origin: 'https://rosfamilyclinic.com', loadImage })
+    return importPostFile(fileOf(new Uint8Array(await blob.arrayBuffer()), 'Round trip.docx'))
+  }
+
+  it('come back as the same table', async () => {
+    const content = [
+      p(t('Before the table.')),
+      table({ borders: 'rows', align: 'center' },
+        row(cell('tableHeader', { colspan: 2, colwidth: [200, 300], background: 'gold' }, p(t('Visit types')))),
+        row(
+          cell('tableCell', { rowspan: 2, colwidth: [200], verticalAlign: 'middle', background: 'purple' }, p(t('Yearly'))),
+          cell('tableCell', { colwidth: [300] }, p(t('Blood '), t('pressure', 'bold')), { type: 'bulletList', content: [item(p(t('Fasting')))] }),
+        ),
+        row(cell('tableCell', { colwidth: [300], verticalAlign: 'bottom' }, { type: 'paragraph' })),
+      ),
+      table({ borders: 'none', align: 'right' }, row(cell('tableCell', { colwidth: [312] }, p(t('One'))), cell('tableCell', { colwidth: [312] }, p(t('Two'))))),
+      table({ borders: 'outer' }, row(cell('tableCell', { colwidth: [624] }, p(t('Alone'))))),
+      p(t('After the tables.')),
+    ]
+
+    const result = await roundTrip(content)
+
+    expect(result.content.content).toEqual(content)
+    expect(result.report).toMatchObject({ tables: 0, tablesTooLarge: 0 })
+  })
+
+  it('come back as the same pictures, in the same places', async () => {
+    const loaded = []
+    const loadImage = async (src) => {
+      loaded.push(src)
+      return src === '/api/images/missing' ? null : { bytes: PNG, type: 'png', width: 200, height: 100 }
+    }
+    const first = image({ src: '/api/images/aaaa', alt: 'A nurse taking blood pressure', caption: 'Checking blood pressure', width: 50, align: 'right', wrap: true, href: 'https://example.org/visit' })
+    const second = image({ src: '/api/images/bbbb', width: 80, align: 'left' })
+    const inCell = image({ src: '/api/images/aaaa', alt: 'Small copy', width: 40, align: 'center' })
+    const content = [
+      p(t('Before the picture.')),
+      first,
+      p(t('Between the pictures.')),
+      second,
+      table({}, row(cell('tableCell', { colwidth: [300] }, p(t('Shown here:')), inCell), cell('tableCell', { colwidth: [324] }, p(t('Text'))))),
+      image({ src: '/api/images/missing', alt: 'Lost picture' }),
+      p(t('After the pictures.')),
+    ]
+
+    const result = await roundTrip(content, loadImage)
+
+    expect(loaded.sort()).toEqual(['/api/images/aaaa', '/api/images/bbbb', '/api/images/missing'])
+    expect(result.content.content).toEqual([
+      content[0],
+      { ...first, attrs: { ...first.attrs, src: 'import:1' } },
+      content[2],
+      { ...second, attrs: { ...second.attrs, src: 'import:2' } },
+      table({}, row(cell('tableCell', { colwidth: [300] }, p(t('Shown here:')), { ...inCell, attrs: { ...inCell.attrs, src: 'import:3' } }), cell('tableCell', { colwidth: [324] }, p(t('Text'))))),
+      // A picture that could not be loaded for the download is written as a line of text.
+      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [t('[Picture: Lost picture]', 'italic')] },
+      content[6],
+    ])
+    expect(result.pictures.map(({ src, type }) => ({ src, type }))).toEqual([
+      { src: 'import:1', type: 'image/png' }, { src: 'import:2', type: 'image/png' }, { src: 'import:3', type: 'image/png' },
+    ])
+    expect(result.pictures[0].bytes).toEqual(PNG)
+    expect(result.report).toMatchObject({ images: 0, picturesKept: 3 })
+  })
+})
+
+describe('importing a Word web page (.htm)', () => {
+  it('reads the text, returns no pictures, and reports the pictures it had to leave out', async () => {
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body>
+<p class=MsoTitle>Clinic News</p>
+<p class=MsoNormal>Author: Ro Henry</p>
+<p class=MsoNormal>Summary: What is new.</p>
+<p class=MsoNormal>We moved. <img width=100 height=50 src="News_files/image001.png" alt="The new building"></p>
+<p class=MsoNormal>Come and see us.</p>
+</body></html>`
+
+    const result = await importPostFile(fileOf(strToU8(html), 'News.htm'), { schema: getSchema([StarterKit]) })
+
+    expect(result.metadata).toMatchObject({ title: 'Clinic News', author: 'Ro Henry', excerpt: 'What is new.' })
+    expect(result.content.content).toEqual([p(t('We moved.')), p(t('Come and see us.'))])
+    expect(result.pictures).toEqual([])
+    expect(result.report).toEqual({ images: 1, tables: 0, notes: 0, comments: 0, picturesKept: 0, tablesTooLarge: 0 })
   })
 })

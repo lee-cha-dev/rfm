@@ -55,7 +55,8 @@ export async function call(handler, env, {
   const request = new Request(`${ORIGIN}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)),
+    // Text and bytes (a picture upload) are sent as they are; anything else as JSON.
+    body: body === undefined ? undefined : (typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body)),
   })
 
   const chain = path.startsWith('/api/admin') ? [adminMiddleware, handler] : [handler]

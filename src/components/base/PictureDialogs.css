@@ -1,0 +1,203 @@
+.picture-dialog__heading.heading {
+  margin-bottom: var(--space-lg);
+  font-size: 1.6rem;
+  letter-spacing: normal;
+}
+
+.picture-dialog__form {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.picture-dialog textarea {
+  min-height: 4.5rem;
+}
+
+.picture-dialog__actions {
+  justify-content: flex-end;
+}
+
+.picture-dialog__error.text {
+  margin: 0;
+  color: var(--color-danger-700);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+/* ---------- The picture editor: a tab for each kind of change. */
+.picture-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  border-bottom: var(--border-standard);
+}
+
+.picture-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: -1px;
+  padding: 0.55rem 0.9rem;
+  color: var(--color-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  font-size: var(--font-size-sm);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.picture-tabs__tab:hover {
+  color: var(--color-purple-900);
+  background: var(--color-cream);
+}
+
+.picture-tabs__tab--active,
+.picture-tabs__tab--active:hover {
+  color: var(--color-purple-900);
+  background: var(--color-white);
+  border-color: var(--color-line);
+  box-shadow: inset 0 3px var(--color-gold-400);
+}
+
+.picture-tabs__tab .editor-icon {
+  width: 18px;
+  height: 18px;
+}
+.dialog.picture-dialog--crop {
+  width: min(calc(100% - 2rem), 46rem);
+}
+
+.picture-dialog--crop .picture-dialog__form {
+  gap: var(--space-md);
+}
+
+/* The tools of the chosen tab; a steady height so the picture does not jump between tabs. */
+.picture-crop__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 2.75rem;
+}
+
+.picture-crop__tip.text {
+  margin: 0 auto 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.picture-crop__alt {
+  flex: 1 1 100%;
+}
+
+.picture-crop__box--resting {
+  cursor: default;
+  border-style: dashed;
+}
+
+.picture-crop__shape {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-purple-900);
+  font-size: var(--font-size-sm);
+  font-weight: 750;
+}
+
+.picture-crop__shape select {
+  width: auto;
+  min-height: 2.5rem;
+  padding: 0.3rem 2rem 0.3rem 0.7rem;
+  font-size: var(--font-size-sm);
+}
+
+.picture-crop__tool.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.picture-crop__tool .editor-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.picture-crop__canvas {
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+  padding: var(--space-md);
+  background: #1b1320;
+  border-radius: var(--radius-md);
+}
+
+.picture-crop__stage {
+  position: relative;
+  max-width: 100%;
+  line-height: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.picture-crop__shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.picture-crop__shade > div {
+  position: absolute;
+  box-shadow: 0 0 0 100vmax rgba(15, 5, 20, 0.62);
+}
+
+.picture-crop__image {
+  display: block;
+  max-width: 100%;
+  max-height: min(46vh, 28rem);
+}
+
+/* The kept area. */
+.picture-crop__box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--color-white);
+  cursor: move;
+}
+
+.picture-crop__box:focus-visible {
+  outline: 2px solid var(--color-yellow-300);
+  outline-offset: 2px;
+}
+
+.picture-crop__handle {
+  position: absolute;
+  width: 0.95rem;
+  height: 0.95rem;
+  background: var(--color-white);
+  border: 2px solid var(--color-purple-700);
+  border-radius: 50%;
+}
+
+.picture-crop__handle--nw { top: -0.55rem; left: -0.55rem; cursor: nwse-resize; }
+.picture-crop__handle--n { top: -0.55rem; left: calc(50% - 0.475rem); cursor: ns-resize; }
+.picture-crop__handle--ne { top: -0.55rem; right: -0.55rem; cursor: nesw-resize; }
+.picture-crop__handle--e { top: calc(50% - 0.475rem); right: -0.55rem; cursor: ew-resize; }
+.picture-crop__handle--se { right: -0.55rem; bottom: -0.55rem; cursor: nwse-resize; }
+.picture-crop__handle--s { bottom: -0.55rem; left: calc(50% - 0.475rem); cursor: ns-resize; }
+.picture-crop__handle--sw { bottom: -0.55rem; left: -0.55rem; cursor: nesw-resize; }
+.picture-crop__handle--w { top: calc(50% - 0.475rem); left: -0.55rem; cursor: ew-resize; }
+
+.picture-crop__loading.text,
+.picture-crop__size.text {
+  margin: 0;
+}
+
+.picture-crop__loading.text {
+  color: rgba(255, 255, 255, 0.8);
+}

@@ -1,17 +1,20 @@
 import { HttpError } from './http.js'
-import { documentToPlainText, parseStoredBody, textBlocks } from './richText.js'
+import { collectImageIds, documentToPlainText, parseStoredBody, textBlocks } from './richText.js'
+import { imageSrc } from '../../shared/richTextSchema.js'
 import { buildPostPath, GENERAL_CATEGORY_SLUG } from '../../shared/slug.js'
 
 /**
  * All SQL for the blog lives here. Handlers call these functions with the D1
  * binding so queries stay parameterized, reviewable, and testable against the
  * same migrations that production uses. Post bodies are stored as sanitized
- * editor documents (JSON); see richText.js.
+ * editor documents (JSON); see richText.js. Pictures are stored as base64 text
+ * in the images table; see images.js.
  */
 
 const WORDS_PER_MINUTE = 220
 const EXCERPT_LENGTH = 220
 export const DELETED_RETENTION_DAYS = 30
+export const UNUSED_IMAGE_RETENTION_DAYS = 30
 const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 
 // Live on the public blog: published, not hidden, not in Recently deleted.
@@ -95,12 +98,38 @@ function toSummary(row, tags, doc = parseStoredBody(row.body)) {
     updatedAt: row.updated_at,
     readingMinutes: readingMinutes(documentToPlainText(doc)),
     author: { displayName: row.post_author_name || row.profile_author_name },
+    coverImage: toCoverImage(row),
     tags,
   }
 }
 
+/**
+ * Shapes a post's blog image. preview is the small JPEG copy made for link
+ * previews; it falls back to the picture itself when no copy exists.
+ */
+function toCoverImage(row) {
+  if (!row.cover_image_id || !row.cover_width) return null
+  const picture = { src: imageSrc(row.cover_image_id), width: row.cover_width, height: row.cover_height }
+  return {
+    id: row.cover_image_id,
+    ...picture,
+    alt: row.cover_image_alt ?? '',
+    preview: row.cover_preview_id
+      ? { src: imageSrc(row.cover_preview_id), width: row.cover_preview_width, height: row.cover_preview_height, type: row.cover_preview_type }
+      : { ...picture, type: row.cover_type },
+  }
+}
+
 const POST_COLUMNS = `p.id, p.slug, p.title, p.excerpt, p.body, p.status, p.published_at, p.hidden_at, p.deleted_at, p.scheduled_at,
-  p.created_at, p.updated_at, p.author_id, p.author_name AS post_author_name, a.display_name AS profile_author_name`
+  p.created_at, p.updated_at, p.author_id, p.author_name AS post_author_name, a.display_name AS profile_author_name,
+  p.cover_image_id, p.cover_image_alt, ci.width AS cover_width, ci.height AS cover_height, ci.content_type AS cover_type,
+  cp.id AS cover_preview_id, cp.width AS cover_preview_width, cp.height AS cover_preview_height, cp.content_type AS cover_preview_type`
+
+// The picture rows are joined for their size only; the file data is never selected here.
+const POST_FROM = `posts p
+       JOIN authors a ON a.id = p.author_id
+       LEFT JOIN images ci ON ci.id = p.cover_image_id
+       LEFT JOIN images cp ON cp.preview_of = p.cover_image_id`
 
 /**
  * Lists published posts, newest first, as summaries without bodies.
@@ -114,7 +143,7 @@ const POST_COLUMNS = `p.id, p.slug, p.title, p.excerpt, p.body, p.status, p.publ
 export async function listPublishedPosts(db) {
   const rows = await all(db.prepare(
     `SELECT ${POST_COLUMNS}
-       FROM posts p JOIN authors a ON a.id = p.author_id
+       FROM ${POST_FROM}
       WHERE ${PUBLIC_SQL}
       ORDER BY p.published_at DESC, p.id DESC`,
   ))
@@ -135,7 +164,7 @@ export async function listPublishedPosts(db) {
 export async function listAllPosts(db) {
   const rows = await all(db.prepare(
     `SELECT ${POST_COLUMNS}
-       FROM posts p JOIN authors a ON a.id = p.author_id
+       FROM ${POST_FROM}
       WHERE p.deleted_at IS NULL
       ORDER BY p.updated_at DESC, p.id DESC`,
   ))
@@ -146,7 +175,7 @@ export async function listAllPosts(db) {
 async function getPost(db, whereSql, value) {
   const row = await db.prepare(
     `SELECT ${POST_COLUMNS}
-       FROM posts p JOIN authors a ON a.id = p.author_id
+       FROM ${POST_FROM}
       WHERE ${whereSql}`,
   ).bind(value).first()
   if (!row) return null
@@ -224,6 +253,31 @@ const tagLinkStatements = (db, postSelector, value, tagIds) => tagIds.map((tagId
   .bind(value, tagId))
 
 /**
+ * Records which uploaded pictures a post's body uses, so unused pictures can
+ * be cleaned up later. Ids that match no stored picture are skipped.
+ */
+function imageLinkStatements(db, postSelector, value, content) {
+  const ids = collectImageIds(content)
+  if (ids.length === 0) return []
+  return [db.prepare(
+    `INSERT OR IGNORE INTO post_images (post_id, image_id)
+     SELECT p.id, i.id FROM posts p JOIN images i ON i.id IN (${idPlaceholders(ids, 1)}) AND i.preview_of IS NULL
+      WHERE p.${postSelector} = ?1`,
+  ).bind(value, ...ids)]
+}
+
+/** The blog image must be a stored picture, and not another picture's preview copy. */
+async function assertCoverImage(db, coverImageId) {
+  if (!coverImageId) return
+  const image = await db.prepare('SELECT id FROM images WHERE id = ?1 AND preview_of IS NULL').bind(coverImageId).first()
+  if (!image) {
+    throw new HttpError(422, 'validation_failed', 'Please correct the highlighted fields.', {
+      coverImageId: 'This picture is no longer available. Upload it again.',
+    })
+  }
+}
+
+/**
  * Creates a post and its category links atomically. The web address is
  * derived from the title and the first category alphabetically (General when
  * none is chosen) and made unique with a numeric suffix when needed.
@@ -238,17 +292,22 @@ const tagLinkStatements = (db, postSelector, value, tagIds) => tagIds.map((tagId
  */
 export async function createPost(db, input, authorId) {
   const categories = await resolveCategories(db, input.tagIds)
+  await assertCoverImage(db, input.coverImageId)
   const path = await uniquePostPath(db, buildPostPath(input.title, categories))
 
   try {
     // One batch is one transaction in D1: the post and its links land together.
     await db.batch([
       db.prepare(
-        `INSERT INTO posts (slug, title, excerpt, body, status, author_id, author_name, published_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+        `INSERT INTO posts (slug, title, excerpt, body, status, author_id, author_name, cover_image_id, cover_image_alt, published_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
            CASE WHEN ?5 = 'published' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)`,
-      ).bind(path, input.title, input.excerpt, JSON.stringify(input.content), input.status, authorId, input.authorName ?? null),
+      ).bind(
+        path, input.title, input.excerpt, JSON.stringify(input.content), input.status, authorId, input.authorName ?? null,
+        input.coverImageId ?? null, input.coverImageId ? (input.coverImageAlt ?? '') : '',
+      ),
       ...tagLinkStatements(db, 'slug', path, categories.map((category) => category.id)),
+      ...imageLinkStatements(db, 'slug', path, input.content),
     ])
   } catch (error) {
     if (isUniqueViolation(error)) throw new HttpError(409, 'save_conflict', 'Another post was saved at the same moment. Please save again.')
@@ -277,6 +336,7 @@ export async function updatePost(db, id, input) {
   if (!existing) throw new HttpError(404, 'not_found', 'This post no longer exists.')
 
   const categories = await resolveCategories(db, input.tagIds)
+  await assertCoverImage(db, input.coverImageId)
   const path = existing.published_at
     ? existing.slug
     : await uniquePostPath(db, buildPostPath(input.title, categories), id)
@@ -286,6 +346,7 @@ export async function updatePost(db, id, input) {
       db.prepare(
         `UPDATE posts
             SET slug = ?2, title = ?3, excerpt = ?4, body = ?5, status = ?6, author_name = ?7,
+                cover_image_id = ?8, cover_image_alt = ?9,
                 published_at = CASE
                   WHEN ?6 = 'published' THEN COALESCE(published_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
                   ELSE published_at
@@ -296,9 +357,14 @@ export async function updatePost(db, id, input) {
                 scheduled_at = CASE WHEN ?6 = 'published' THEN NULL ELSE scheduled_at END,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
           WHERE id = ?1`,
-      ).bind(id, path, input.title, input.excerpt, JSON.stringify(input.content), input.status, input.authorName ?? null),
+      ).bind(
+        id, path, input.title, input.excerpt, JSON.stringify(input.content), input.status, input.authorName ?? null,
+        input.coverImageId ?? null, input.coverImageId ? (input.coverImageAlt ?? '') : '',
+      ),
       db.prepare('DELETE FROM post_tags WHERE post_id = ?1').bind(id),
       ...tagLinkStatements(db, 'id', id, categories.map((category) => category.id)),
+      db.prepare('DELETE FROM post_images WHERE post_id = ?1').bind(id),
+      ...imageLinkStatements(db, 'id', id, input.content),
     ])
   } catch (error) {
     if (isUniqueViolation(error)) throw new HttpError(409, 'save_conflict', 'Another post was saved at the same moment. Please save again.')
@@ -482,7 +548,7 @@ export async function listDeletedPosts(db) {
   const rows = await all(db.prepare(
     `SELECT ${POST_COLUMNS},
             strftime('%Y-%m-%dT%H:%M:%fZ', p.deleted_at, '+${DELETED_RETENTION_DAYS} days') AS purge_at
-       FROM posts p JOIN authors a ON a.id = p.author_id
+       FROM ${POST_FROM}
       WHERE p.deleted_at IS NOT NULL
       ORDER BY p.deleted_at DESC, p.id DESC`,
   ))
@@ -526,6 +592,68 @@ export async function purgeDeletedPosts(db, ids) {
   const result = ids === 'all'
     ? await db.prepare('DELETE FROM posts WHERE deleted_at IS NOT NULL').run()
     : await db.prepare(`DELETE FROM posts WHERE deleted_at IS NOT NULL AND id IN (${idPlaceholders(ids)})`).bind(...ids).run()
+  return result.meta.changes
+}
+
+/**
+ * Stores an uploaded picture. A preview copy replaces any earlier preview of
+ * the same picture.
+ *
+ * @param {D1Database} db The D1 binding.
+ * @param {{id: string, contentType: string, width: number, height: number, data: string, previewOf?: string|null, uploadedBy: number}} image The picture; data is base64.
+ * @returns {Promise<void>}
+ * @author Lee Charles
+ * @since 20261205
+ * @company Lazy Software
+ */
+export async function createImage(db, { id, contentType, width, height, data, previewOf = null, uploadedBy }) {
+  if (previewOf) {
+    const original = await db.prepare('SELECT id FROM images WHERE id = ?1 AND preview_of IS NULL').bind(previewOf).first()
+    if (!original) throw new HttpError(404, 'not_found', 'The picture this preview belongs to no longer exists.')
+  }
+  await db.batch([
+    ...(previewOf ? [db.prepare('DELETE FROM images WHERE preview_of = ?1').bind(previewOf)] : []),
+    db.prepare(
+      'INSERT INTO images (id, content_type, width, height, data, preview_of, uploaded_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+    ).bind(id, contentType, width, height, data, previewOf, uploadedBy),
+  ])
+}
+
+/**
+ * Loads one stored picture with its file data.
+ *
+ * @param {D1Database} db The D1 binding.
+ * @param {string} id The picture id.
+ * @returns {Promise<{contentType: string, data: string}|null>} The picture (data is base64), or null.
+ * @author Lee Charles
+ * @since 20261205
+ * @company Lazy Software
+ */
+export async function getImage(db, id) {
+  const row = await db.prepare('SELECT content_type, data FROM images WHERE id = ?1').bind(id).first()
+  return row ? { contentType: row.content_type, data: row.data } : null
+}
+
+/**
+ * Deletes pictures that were uploaded more than UNUSED_IMAGE_RETENTION_DAYS
+ * days ago and are not used: not in any post's body, not any post's blog
+ * image, and not the preview copy of one that is. The wait protects pictures
+ * in work an author has not saved to the server yet. Called whenever the
+ * admin post list loads (there are no scheduled jobs).
+ *
+ * @param {D1Database} db The D1 binding.
+ * @returns {Promise<number>} How many pictures were removed.
+ * @author Lee Charles
+ * @since 20261205
+ * @company Lazy Software
+ */
+export async function purgeUnusedImages(db) {
+  const result = await db.prepare(
+    `DELETE FROM images
+      WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${UNUSED_IMAGE_RETENTION_DAYS} days')
+        AND COALESCE(preview_of, id) NOT IN (SELECT image_id FROM post_images)
+        AND COALESCE(preview_of, id) NOT IN (SELECT cover_image_id FROM posts WHERE cover_image_id IS NOT NULL)`,
+  ).run()
   return result.meta.changes
 }
 

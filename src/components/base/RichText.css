@@ -1,4 +1,6 @@
 .rich-text {
+  /* Contains pictures that text wraps around, so they never spill out below. */
+  display: flow-root;
   color: var(--color-ink);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
@@ -111,4 +113,205 @@
   margin-block: var(--space-2xl);
   border: 0;
   border-top: var(--border-standard);
+}
+
+/* ---------- Pictures. Shared by the public page and the editor.
+   --figure-width is the picture's width as a percent of the text column. */
+.rich-text__figure {
+  width: var(--figure-width, 100%);
+  min-width: min(100%, 6rem);
+  max-width: 100%;
+  margin-inline: auto;
+  clear: both;
+}
+
+.rich-text__figure--left {
+  margin-inline: 0 auto;
+}
+
+.rich-text__figure--right {
+  margin-inline: auto 0;
+}
+
+/* Text flows around a picture set to one side, as with Word's "Square" wrapping. */
+.rich-text__figure--wrap.rich-text__figure--left {
+  float: left;
+  clear: left;
+  margin: 0.35rem var(--space-lg) var(--space-md) 0;
+}
+
+.rich-text__figure--wrap.rich-text__figure--right {
+  float: right;
+  clear: right;
+  margin: 0.35rem 0 var(--space-md) var(--space-lg);
+}
+
+.rich-text__figure-frame {
+  position: relative;
+  display: block;
+}
+
+.rich-text__figure-link {
+  display: block;
+}
+
+.rich-text__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+.rich-text__figure--border img {
+  padding: 5px;
+  background: var(--color-white);
+  border: var(--border-standard);
+}
+
+.rich-text__figure--rounded img {
+  border-radius: 1rem;
+}
+
+.rich-text__figure--shadow img {
+  box-shadow: var(--shadow-raised);
+}
+
+.rich-text__figure figcaption {
+  margin-top: var(--space-xs);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* Headings, rules, and tables always start below a wrapped picture. */
+.rich-text h2,
+.rich-text h3,
+.rich-text h4,
+.rich-text hr,
+.rich-text__table-wrap {
+  clear: both;
+}
+
+/* ---------- Tables. The wrapper scrolls sideways when a table is wider than the screen. */
+.rich-text__table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.rich-text table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.94em;
+  line-height: 1.5;
+}
+
+.rich-text table[data-width="fit"] {
+  width: auto;
+  max-width: none;
+}
+
+.rich-text table[data-width="fit"][data-align="center"] {
+  margin-inline: auto;
+}
+
+.rich-text table[data-width="fit"][data-align="right"] {
+  margin-left: auto;
+}
+
+.rich-text td,
+.rich-text th {
+  position: relative;
+  min-width: 3rem;
+  padding: 0.55rem 0.75rem;
+  overflow-wrap: break-word;
+  text-align: left;
+  vertical-align: top;
+  border: 1px solid rgba(98, 35, 140, 0.28);
+}
+
+.rich-text th {
+  color: var(--color-purple-900);
+  background: var(--color-cream);
+  font-weight: 750;
+}
+
+.rich-text td[data-vertical-align="middle"],
+.rich-text th[data-vertical-align="middle"] {
+  vertical-align: middle;
+}
+
+.rich-text td[data-vertical-align="bottom"],
+.rich-text th[data-vertical-align="bottom"] {
+  vertical-align: bottom;
+}
+
+.rich-text table[data-banded="true"] tr:nth-child(even) > td {
+  background: var(--color-paper);
+}
+
+.rich-text table[data-borders="rows"] td,
+.rich-text table[data-borders="rows"] th {
+  border-width: 1px 0;
+}
+
+.rich-text table[data-borders="outer"] td,
+.rich-text table[data-borders="outer"] th,
+.rich-text table[data-borders="none"] td,
+.rich-text table[data-borders="none"] th {
+  border-width: 0;
+}
+
+.rich-text table[data-borders="outer"] {
+  border: 1px solid rgba(98, 35, 140, 0.28);
+}
+
+/* Blocks inside a cell sit close together. */
+.rich-text td > *,
+.rich-text th > * {
+  margin-block: 0;
+}
+
+.rich-text td > * + *,
+.rich-text th > * + * {
+  margin-top: var(--space-xs);
+}
+
+.rich-text td h2,
+.rich-text td h3,
+.rich-text td h4,
+.rich-text th h2,
+.rich-text th h3,
+.rich-text th h4 {
+  font-size: 1.1rem;
+}
+
+.rich-text td .rich-text__figure,
+.rich-text th .rich-text__figure {
+  min-width: 0;
+}
+
+/* ---------- Phones: wrapped pictures stop floating so text is never squeezed. */
+@media (max-width: 619px) {
+  .rich-text__figure--wrap.rich-text__figure--left,
+  .rich-text__figure--wrap.rich-text__figure--right {
+    float: none;
+    width: max(var(--figure-width, 100%), 60%);
+    margin: 0 auto var(--space-lg);
+  }
+
+  .rich-text table {
+    font-size: 0.88em;
+  }
+
+  .rich-text td,
+  .rich-text th {
+    padding: 0.45rem 0.55rem;
+  }
+
+  /* Tables with four or more columns keep readable columns and scroll sideways. */
+  .rich-text table:not([data-width="fit"]):has(tr > :nth-child(4)) {
+    min-width: 32rem;
+  }
 }
