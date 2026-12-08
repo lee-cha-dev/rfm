@@ -1,5 +1,6 @@
 import { buildPostPath, isPostPath, isSlug, slugify } from '../../shared/slug.js'
-import { documentToPlainText, sanitizeDocument } from './richText.js'
+import { collectImageIds, documentToPlainText, sanitizeDocument } from './richText.js'
+import { IMAGE_ID, IMAGE_LIMITS } from '../../shared/richTextSchema.js'
 import { HttpError } from './http.js'
 
 /**
@@ -14,6 +15,8 @@ export const LIMITS = Object.freeze({
   excerpt: 300,
   body: 100000,
   tagsPerPost: 12,
+  imagesPerPost: 60,
+  imageAlt: IMAGE_LIMITS.alt,
   tagName: 40,
   tagSlug: 50,
   tagDescription: 160,
@@ -42,8 +45,9 @@ function throwIfInvalid(fields) {
  * from the client; the repository derives it from the title and categories.
  *
  * @param {Record<string, unknown>} body The parsed request body.
- * @returns {{title: string, excerpt: string, authorName: string|null, content: object, plainText: string, status: 'draft'|'published', tagIds: number[]}} The normalized post.
+ * @returns {{title: string, excerpt: string, authorName: string|null, coverImageId: string|null, coverImageAlt: string, content: object, plainText: string, status: 'draft'|'published', tagIds: number[]}} The normalized post.
  * The author name is optional; blank means the signed-in author's profile name.
+ * The blog image is optional; its description is kept only with a picture.
  * @author Lee Charles
  * @since 20261203
  * @company Lazy Software
@@ -57,6 +61,8 @@ export function validatePostInput(body) {
   const plainText = documentToPlainText(content)
   const status = body.status
   const rawTagIds = Array.isArray(body.tagIds) ? body.tagIds : []
+  const coverImageId = body.coverImageId === undefined || body.coverImageId === null || body.coverImageId === '' ? null : body.coverImageId
+  const coverImageAlt = text(body.coverImageAlt).replace(/\s+/g, ' ')
 
   if (!title) fields.title = 'Enter a title.'
   else if (title.length > LIMITS.title) fields.title = `Use ${LIMITS.title} characters or fewer.`
@@ -69,8 +75,14 @@ export function validatePostInput(body) {
     fields.authorName = `Use ${LIMITS.displayName} characters or fewer.`
   }
 
+  if (coverImageId !== null && (typeof coverImageId !== 'string' || !IMAGE_ID.test(coverImageId))) {
+    fields.coverImageId = 'Upload the blog image again.'
+  }
+  if (coverImageAlt.length > LIMITS.imageAlt) fields.coverImageAlt = `Use ${LIMITS.imageAlt} characters or fewer.`
+
   if (!plainText) fields.content = 'Write the post before saving.'
   else if (JSON.stringify(content).length > LIMITS.body) fields.content = 'This post is too long to save. Split it into two posts.'
+  else if (collectImageIds(content).length > LIMITS.imagesPerPost) fields.content = `Use ${LIMITS.imagesPerPost} pictures or fewer in one post.`
 
   if (status !== 'draft' && status !== 'published') fields.status = 'Choose draft or published.'
 
@@ -84,7 +96,10 @@ export function validatePostInput(body) {
 
   throwIfInvalid(fields)
 
-  return { title, excerpt, authorName: authorName || null, content, plainText, status, tagIds }
+  return {
+    title, excerpt, authorName: authorName || null, coverImageId, coverImageAlt: coverImageId ? coverImageAlt : '',
+    content, plainText, status, tagIds,
+  }
 }
 
 /**

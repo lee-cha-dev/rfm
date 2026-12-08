@@ -14,21 +14,26 @@
   white-space: nowrap;
 }
 
-/* ---------- Toolbar: one row, like a Word ribbon; extra tools go in "More". */
+/* ---------- Toolbar: one row, like a Word ribbon; extra tools go in "More".
+   A second row of picture or table tools appears below it when one is selected. */
 .rich-text-editor__toolbar {
   position: sticky;
   top: var(--site-header-height);
   z-index: 6;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-sm);
   min-width: 0;
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-white);
   border: var(--border-standard);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-soft);
+}
+
+.rich-text-editor__toolbar-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
 }
 
 .rich-text-editor__style {
@@ -58,6 +63,7 @@
 
 .rich-text-editor__tool-slot,
 .rich-text-editor__more {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -117,10 +123,6 @@
 .rich-text-editor__glyph--italic { font-style: italic; }
 .rich-text-editor__glyph--underline { text-decoration: underline; text-underline-offset: 0.18em; }
 .rich-text-editor__glyph--strike { text-decoration: line-through; }
-
-.rich-text-editor__more {
-  position: relative;
-}
 
 .rich-text-editor__more-button .editor-icon {
   stroke-width: 3.4;
@@ -260,6 +262,272 @@
   border-top-color: var(--color-purple-700);
 }
 
+/* ---------- Picture and table tools (the second toolbar row). */
+.rich-text-editor__ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-sm);
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xs);
+  border-top: var(--border-standard);
+}
+
+.rich-text-editor__ribbon-title {
+  padding: 0.15rem 0.55rem;
+  color: var(--color-white);
+  background: var(--color-gold-700);
+  border-radius: var(--radius-md);
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rich-text-editor__ribbon-group {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  padding-right: var(--space-sm);
+  border-right: 1px solid var(--color-line);
+}
+
+.rich-text-editor__ribbon-group:last-child {
+  padding-right: 0;
+  border-right: 0;
+}
+
+.rich-text-editor__ribbon .rich-text-editor__tool {
+  width: 2.1rem;
+  height: 2.1rem;
+  margin-right: 0;
+}
+
+.rich-text-editor__tool--labeled,
+.rich-text-editor__ribbon .rich-text-editor__tool--labeled {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: auto;
+  padding: 0 0.55rem;
+  font-size: 0.82rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.rich-text-editor__tool--labeled .editor-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.rich-text-editor__tool--danger:hover:not(:disabled) {
+  color: var(--color-danger-700);
+  background: var(--color-danger-100);
+}
+
+.rich-text-editor__ribbon-caption {
+  margin-right: 0.25rem;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.rich-text-editor__ribbon-select select,
+.rich-text-editor__ribbon-number input {
+  width: auto;
+  min-height: 2.1rem;
+  padding: 0.2rem 1.8rem 0.2rem 0.55rem;
+  color: var(--color-purple-900);
+  background-color: var(--color-paper);
+  border: var(--border-standard);
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.rich-text-editor__ribbon-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.25rem;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.rich-text-editor__ribbon-number input {
+  width: 4.1rem;
+  padding: 0.2rem 0.3rem 0.2rem 0.5rem;
+  cursor: text;
+}
+
+.rich-text-editor__swatch {
+  width: 1.45rem;
+  height: 1.45rem;
+  padding: 0;
+  border: 1px solid rgba(43, 16, 59, 0.3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rich-text-editor__swatch--none {
+  background:
+    linear-gradient(to top right, transparent calc(50% - 1px), var(--color-danger-600) calc(50% - 1px), var(--color-danger-600) calc(50% + 1px), transparent calc(50% + 1px)),
+    var(--color-white);
+}
+
+.rich-text-editor__swatch--active {
+  outline: 2px solid var(--color-purple-700);
+  outline-offset: 1px;
+}
+
+/* ---------- The "insert table" grid. */
+.rich-text-editor__table-picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  background: var(--color-white);
+  border: var(--border-standard);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+}
+
+.rich-text-editor__table-grid {
+  display: grid;
+  gap: 3px;
+}
+
+.rich-text-editor__table-cell {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  background: var(--color-white);
+  border: 1px solid rgba(43, 16, 59, 0.3);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.rich-text-editor__table-cell--chosen {
+  background: var(--color-gold-400);
+  border-color: var(--color-gold-700);
+}
+
+.rich-text-editor__table-size {
+  color: var(--color-purple-900);
+  font-size: var(--font-size-sm);
+  font-weight: 750;
+  text-align: center;
+}
+
+/* ---------- Pictures while editing. */
+.rich-text-editor__picture {
+  cursor: pointer;
+}
+
+.rich-text-editor__picture.ProseMirror-selectednode .rich-text__figure-frame {
+  outline: 2px solid var(--color-purple-700);
+  outline-offset: 2px;
+}
+
+.rich-text-editor__picture--pending img {
+  min-height: 4rem;
+  opacity: 0.45;
+}
+
+.rich-text-editor__picture-badge,
+.rich-text-editor__picture-size {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  color: var(--color-white);
+  background: rgba(43, 16, 59, 0.82);
+  border-radius: var(--radius-md);
+  font-family: var(--font-family-sans);
+  font-size: 0.72rem;
+  font-weight: 750;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.rich-text-editor__picture-badge[hidden] {
+  display: none;
+}
+
+.rich-text-editor__picture-size {
+  top: auto;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  left: auto;
+}
+
+.rich-text-editor__picture-size:empty {
+  display: none;
+}
+
+.rich-text-editor__picture-handle {
+  position: absolute;
+  z-index: 2;
+  display: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  background: var(--color-white);
+  border: 2px solid var(--color-purple-700);
+  border-radius: 50%;
+  touch-action: none;
+}
+
+.rich-text-editor__picture.ProseMirror-selectednode .rich-text-editor__picture-handle {
+  display: block;
+}
+
+.rich-text-editor__picture-handle--nw { top: -0.5rem; left: -0.5rem; cursor: nwse-resize; }
+.rich-text-editor__picture-handle--ne { top: -0.5rem; right: -0.5rem; cursor: nesw-resize; }
+.rich-text-editor__picture-handle--sw { bottom: -0.5rem; left: -0.5rem; cursor: nesw-resize; }
+.rich-text-editor__picture-handle--se { right: -0.5rem; bottom: -0.5rem; cursor: nwse-resize; }
+
+/* ---------- Tables while editing. */
+.rich-text-editor__content .tableWrapper {
+  margin-block: 0 var(--space-lg);
+  /* Room for the column-resize handle on the last column. */
+  padding-bottom: 2px;
+}
+
+.rich-text-editor__content .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  content: "";
+  background: rgba(98, 35, 140, 0.14);
+  pointer-events: none;
+}
+
+.rich-text-editor__content .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: -1px;
+  z-index: 2;
+  width: 4px;
+  background: var(--color-purple-500);
+  pointer-events: none;
+}
+
+.rich-text-editor__content.resize-cursor {
+  cursor: col-resize;
+}
+
+.rich-text-editor__content .ProseMirror-selectednode > table {
+  outline: 2px solid var(--color-purple-700);
+  outline-offset: 2px;
+}
+
 /* ---------- Status bar: word count, save status, tips. */
 .rich-text-editor__status {
   display: flex;
@@ -280,6 +548,37 @@
   flex-basis: 100%;
   color: var(--color-danger-700);
   font-size: var(--font-size-sm);
+}
+
+.rich-text-editor__picture-note {
+  display: flex;
+  flex-basis: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 0.35rem 0.7rem;
+  color: var(--color-purple-900);
+  background: var(--color-cream);
+  border-left: 3px solid var(--color-gold-400);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+
+.rich-text-editor__picture-note--error {
+  color: var(--color-danger-700);
+  background: var(--color-danger-100);
+  border-left-color: var(--color-danger-600);
+}
+
+.rich-text-editor__picture-note-close {
+  flex: none;
+  padding: 0 0.3rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .rich-text-editor__link-heading.heading {
@@ -341,7 +640,7 @@
 
 /* ---------- Phones: style picker on its own row, tools (plus "More") below. */
 @media (max-width: 619px) {
-  .rich-text-editor__toolbar {
+  .rich-text-editor__toolbar-row {
     flex-wrap: wrap;
     gap: var(--space-xs);
   }
@@ -373,5 +672,16 @@
 
   .rich-text-editor__hint {
     display: none;
+  }
+
+  /* Picture and table tools: groups may break across lines, and the row
+     scrolls rather than covering the writing area. */
+  .rich-text-editor__ribbon {
+    max-height: 9.5rem;
+    overflow-y: auto;
+  }
+
+  .rich-text-editor__ribbon-group {
+    flex-wrap: wrap;
   }
 }

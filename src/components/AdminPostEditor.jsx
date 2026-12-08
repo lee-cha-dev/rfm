@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AdminConfirmDialog from './AdminConfirmDialog.jsx'
-import { Button, Fieldset, FileDrop, FormField, Heading, Layout, RouteLink, Text, Time } from './base/index.js'
+import AdminCoverImage from './AdminCoverImage.jsx'
+import { Button, Fieldset, Figure, FileDrop, FormField, Heading, Image, Layout, RouteLink, Text, Time } from './base/index.js'
 import RichTextEditor from './base/RichTextEditor.jsx'
 import { blogPostPath, ROUTES } from '../config/routes.js'
 import { formatCentral } from '../../shared/centralTime.js'
@@ -10,9 +11,10 @@ import { formatPostDate } from '../utils/blogFilters.js'
 import { buildPostPath } from '../../shared/slug.js'
 import { matchCategories } from '../utils/postMetadata.js'
 import { IMPORT_ACCEPT, ImportError, importPostFile } from '../utils/wordImport.js'
+import { countPendingPictures, isStoredImage, uploadPicture } from '../utils/imageUpload.js'
 import './AdminPostEditor.css'
 
-const LIMITS = Object.freeze({ title: 160, excerpt: 300, authorName: 80 })
+const LIMITS = Object.freeze({ title: 160, excerpt: 300, authorName: 80, coverImageAlt: 300 })
 const EMPTY_DOCUMENT = Object.freeze({ type: 'doc', content: [{ type: 'paragraph' }] })
 const AUTOSAVE_DELAY_MS = 600
 
@@ -21,13 +23,53 @@ function toForm(post, defaultAuthorName = '') {
     title: post?.title ?? '',
     excerpt: post?.excerpt ?? '',
     authorName: post?.author?.displayName ?? defaultAuthorName,
+    coverImage: toCoverImage(post?.coverImage),
+    coverImageAlt: post?.coverImage?.alt ?? '',
     content: post?.content ?? EMPTY_DOCUMENT,
     tagIds: (post?.tags ?? []).map((tag) => tag.id).sort((a, b) => a - b),
   }
 }
 
+/** Keeps just what the form needs of a blog image: where it is and its pixel size. */
+function toCoverImage(image) {
+  return image?.id ? { id: image.id, src: image.src, width: image.width, height: image.height } : null
+}
+
 function formHasContent(form) {
-  return Boolean(form.title.trim() || form.excerpt.trim() || documentHasText(form.content))
+  return Boolean(form.title.trim() || form.excerpt.trim() || form.coverImage || documentHasText(form.content))
+}
+
+/**
+ * Uploads the pictures an imported file carried and puts their stored
+ * addresses into the document. A picture that cannot be stored is left out.
+ *
+ * @returns {Promise<{content: object, failed: number}>} The document with stored pictures, and how many were left out.
+ */
+async function storeImportedPictures(content, pictures) {
+  const stored = new Map()
+  let failed = 0
+  for (const picture of pictures ?? []) {
+    try {
+      stored.set(picture.src, await uploadPicture(new Blob([picture.bytes], { type: picture.type })))
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) throw error
+      failed += 1
+    }
+  }
+
+  const needsBlock = new Set(['tableCell', 'tableHeader', 'listItem', 'blockquote', 'doc'])
+  const visit = (node) => {
+    if (node.type === 'image') {
+      const picture = stored.get(node.attrs?.src)
+      // Web addresses and embedded data are uploaded by the editor itself.
+      if (!picture) return String(node.attrs?.src ?? '').startsWith('import:') ? null : node
+      return { ...node, attrs: { ...node.attrs, src: picture.src, naturalWidth: picture.width, naturalHeight: picture.height } }
+    }
+    if (!Array.isArray(node.content)) return node
+    const children = node.content.map(visit).filter(Boolean)
+    return { ...node, content: children.length || !needsBlock.has(node.type) ? children : [{ type: 'paragraph' }] }
+  }
+  return { content: visit(content), failed }
 }
 
 function fromDraft(draft, fallbackAuthorName) {
@@ -35,9 +77,21 @@ function fromDraft(draft, fallbackAuthorName) {
     title: draft.title ?? '',
     excerpt: draft.excerpt ?? '',
     authorName: draft.authorName ?? fallbackAuthorName,
+    coverImage: toCoverImage(draft.coverImage),
+    coverImageAlt: draft.coverImageAlt ?? '',
     content: draft.content,
     tagIds: [...(draft.tagIds ?? [])].sort((a, b) => a - b),
   }
+}
+
+function countStoredPictures(doc) {
+  let count = 0
+  const visit = (node) => {
+    if (node?.type === 'image' && isStoredImage(node.attrs?.src)) count += 1
+    for (const child of node?.content ?? []) visit(child)
+  }
+  visit(doc)
+  return count
 }
 
 function formatSavedTime(iso) {
@@ -64,13 +118,15 @@ function initialState(post, key, defaultAuthorName) {
 
 function sameForm(a, b) {
   return a.title === b.title && a.excerpt === b.excerpt && a.authorName === b.authorName
+    && (a.coverImage?.id ?? null) === (b.coverImage?.id ?? null) && a.coverImageAlt === b.coverImageAlt
     && a.tagIds.join(',') === b.tagIds.join(',')
     && JSON.stringify(a.content) === JSON.stringify(b.content)
 }
 
 /**
  * The Word-style post editor. The title and body share one writing page that
- * fills the center of the screen; publishing, the web address, categories,
+ * fills the center of the screen (the blog image appears on it only while
+ * "Preview image on the page" is ticked); publishing, the blog image, the web address, categories,
  * the optional card summary, and deletion sit in a sticky panel on the right
  * (or below, with a sticky save bar, on tablets and phones). Ctrl+S / Cmd+S
  * saves from anywhere on the page. Every change is also autosaved to this
@@ -106,6 +162,8 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
   // Pending confirmation: publish, update, unpublish, hide, show, delete, or import.
   const [confirm, setConfirm] = useState(null)
   const [importing, setImporting] = useState(false)
+  // Whether the blog image is shown on the writing page. Off by default so the page stays for writing.
+  const [previewCover, setPreviewCover] = useState(false)
   // What an upload or a pasted details block filled in: {type, text, filled, notes}.
   const [importNotice, setImportNotice] = useState(null)
   const editorRef = useRef(null)
@@ -128,13 +186,27 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
 
   const save = useCallback(async (status) => {
     if (savingRef.current) return
+    // A picture that is still uploading has only a temporary address, which cannot be saved.
+    if (countPendingPictures(form.content) > 0) {
+      setMessage({ type: 'error', text: 'A picture is still uploading. Wait a moment, then save again.' })
+      return
+    }
     savingRef.current = true
     setSaving(status)
     setMessage(null)
     setFieldErrors({})
 
     try {
-      const payload = { title: form.title, excerpt: form.excerpt, authorName: form.authorName, content: form.content, tagIds: form.tagIds, status }
+      const payload = {
+        title: form.title,
+        excerpt: form.excerpt,
+        authorName: form.authorName,
+        coverImageId: form.coverImage?.id ?? null,
+        coverImageAlt: form.coverImageAlt,
+        content: form.content,
+        tagIds: form.tagIds,
+        status,
+      }
       const { post: savedPost } = isNew
         ? await blogApi.createPost(payload)
         : await blogApi.updatePost(current.id, payload)
@@ -295,8 +367,10 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
     if (/^published/i.test(metadata.status ?? '') && !isPublished) {
       notes.push('The file was marked Published. Here it stays a draft until you publish it.')
     }
-    if (report.images) notes.push(`${report.images} picture${report.images === 1 ? ' was' : 's were'} left out; blog posts don't hold pictures yet.`)
-    if (report.tables) notes.push('Tables were turned into separate paragraphs.')
+    if (report.images) {
+      notes.push(`${report.images} picture${report.images === 1 ? ' was' : 's were'} left out (Word drawings, charts, or a picture type the blog cannot store). Add ${report.images === 1 ? 'it' : 'them'} with the Picture button.`)
+    }
+    if (report.tables) notes.push(`${report.tables === 1 ? 'A table was' : `${report.tables} tables were`} too large or too complex to keep and became separate paragraphs.`)
     if (report.notes) notes.push('Footnote and endnote markers were left out.')
     if (report.comments) notes.push('Word comments were left out.')
     return { changes, filled, notes }
@@ -318,7 +392,10 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
       text: 'File imported. Review the post, then save the draft.',
       source: fileName,
       filled: [...filled, 'post body'],
-      notes,
+      notes: [
+        ...(countStoredPictures(result.content) ? [`${countStoredPictures(result.content)} picture${countStoredPictures(result.content) === 1 ? ' was' : 's were'} brought in and saved as WebP.`] : []),
+        ...notes,
+      ],
     })
   }
 
@@ -326,11 +403,17 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
     setImporting(true)
     setImportNotice(null)
     try {
-      const result = await importPostFile(file, { schema: editorRef.current?.schema })
+      const imported = await importPostFile(file, { schema: editorRef.current?.schema })
+      const { content, failed } = await storeImportedPictures(imported.content, imported.pictures)
+      const result = { ...imported, content, report: { ...imported.report, images: (imported.report.images ?? 0) + failed } }
       const pendingImport = { result, fileName: file.name }
       if (formHasContent(form)) setConfirm({ kind: 'import', busy: false, error: '', pendingImport })
       else applyImport(pendingImport)
     } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        onSessionExpired()
+        return
+      }
       setImportNotice({
         type: 'error',
         text: error instanceof ImportError ? error.message : 'This file could not be read. Save it again in Word as .docx, then upload that.',
@@ -497,6 +580,17 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
           ? ' · fixed since first publish, so shared links keep working'
           : ' · set from the title and first category; General if none'}
       </Text>
+      {previewCover && form.coverImage ? (
+        <Figure className="admin-editor__cover-preview">
+          <Image
+            src={form.coverImage.src}
+            alt={form.coverImageAlt}
+            width={form.coverImage.width}
+            height={form.coverImage.height}
+            loading="eager"
+          />
+        </Figure>
+      ) : null}
     </Layout>
   )
 
@@ -521,6 +615,7 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
             header={title}
             error={fieldErrors.content}
             onPasteDetails={handlePasteDetails}
+            onSessionExpired={onSessionExpired}
           />
         </Layout>
 
@@ -577,11 +672,27 @@ function AdminPostEditor({ post, localId, tags, onSaved, onDeleted, onSessionExp
             </Layout>
           </Layout>
 
+          <AdminCoverImage
+            image={form.coverImage}
+            alt={form.coverImageAlt}
+            previewing={previewCover}
+            onPreviewChange={setPreviewCover}
+            onChange={(image) => {
+              setForm((latest) => ({ ...latest, coverImage: image, coverImageAlt: image ? latest.coverImageAlt : '' }))
+              setFieldErrors((errors) => ({ ...errors, coverImageId: undefined }))
+            }}
+            onAltChange={(value) => update('coverImageAlt', value.slice(0, LIMITS.coverImageAlt))}
+            error={fieldErrors.coverImageId}
+            altError={fieldErrors.coverImageAlt}
+            disabled={busy}
+            onSessionExpired={onSessionExpired}
+          />
+
           <Layout className="admin-card admin-editor__import">
             <Heading level={2} className="admin-card__heading">Import from Word</Heading>
             <Text variant="note" id="post-import-hint" className="admin-editor__import-hint">
               Fill this post from a Word file. The title, author, categories, and card summary at the top of the
-              file go into their fields; the rest becomes the body.
+              file go into their fields; the rest becomes the body, with its tables and pictures.
             </Text>
             <FileDrop
               id="post-import-file"

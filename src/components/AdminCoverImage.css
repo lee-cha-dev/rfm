@@ -1,0 +1,46 @@
+/* The blog image card in the editor's side panel. */
+.admin-cover__figure {
+  overflow: hidden;
+  background: var(--color-paper);
+  border: var(--border-standard);
+  border-radius: var(--radius-md);
+}
+
+.admin-cover__image.image {
+  width: 100%;
+  max-height: 10rem;
+  object-fit: cover;
+}
+
+.admin-cover__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.admin-cover__actions .button--ghost {
+  min-height: 2.5rem;
+  padding: 0.4rem 1rem;
+}
+
+.admin-cover__remove.button {
+  color: var(--color-danger-700);
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+}
+
+.admin-cover__hint.text,
+.admin-cover__alt.text,
+.admin-cover .admin-status {
+  margin: 0;
+}
+
+.admin-cover__hint.text,
+.admin-cover__alt.text {
+  font-size: var(--font-size-sm);
+}
+
+.admin-cover__alt.text {
+  overflow-wrap: anywhere;
+}

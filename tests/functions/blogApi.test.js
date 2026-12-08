@@ -1,14 +1,17 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSessionToken, SESSION_COOKIE } from '../../functions/_lib/auth.js'
-import { readingMinutes, summarize, upsertAuthor } from '../../functions/_lib/blogRepository.js'
-import { documentToPlainText, parseStoredBody, sanitizeDocument } from '../../functions/_lib/richText.js'
+import { purgeUnusedImages, readingMinutes, summarize, upsertAuthor } from '../../functions/_lib/blogRepository.js'
+import { inspectImage } from '../../functions/_lib/images.js'
+import { collectImageIds, documentToPlainText, parseStoredBody, sanitizeDocument } from '../../functions/_lib/richText.js'
 import { buildPostPath, isPostPath, slugify } from '../../functions/_lib/validation.js'
 import { onRequest as catchAllRoute } from '../../functions/api/[[catchall]].js'
 import { onRequest as statusRoute } from '../../functions/api/auth/status.js'
 import { onRequest as adminPostRoute } from '../../functions/api/admin/posts/[id].js'
 import { onRequest as adminPostsRoute } from '../../functions/api/admin/posts/index.js'
 import { onRequest as adminDeletedRoute } from '../../functions/api/admin/deleted.js'
+import { onRequest as adminImagesRoute } from '../../functions/api/admin/images.js'
+import { onRequest as imageRoute } from '../../functions/api/images/[id].js'
 import { onRequest as adminSettingsRoute } from '../../functions/api/admin/settings.js'
 import { onRequest as adminTagRoute } from '../../functions/api/admin/tags/[id].js'
 import { onRequest as adminTagsRoute } from '../../functions/api/admin/tags/index.js'
@@ -456,5 +459,215 @@ describe('scheduled publishing and unpublish', () => {
     expect(post).toMatchObject({ status: 'draft', slug: live.slug, hiddenAt: null })
     expect(await publicTitles()).toEqual([])
     expect((await patch(live.id, { unpublish: true })).status).toBe(409)
+  })
+})
+
+// The smallest files that carry a real header for each stored type.
+function webpBytes(width = 1200, height = 630) {
+  const bytes = new Uint8Array(30)
+  bytes.set([...'RIFF'].map((c) => c.charCodeAt(0)), 0)
+  bytes.set([...'WEBPVP8X'].map((c) => c.charCodeAt(0)), 8)
+  const w = width - 1
+  const h = height - 1
+  bytes.set([w & 0xff, (w >> 8) & 0xff, (w >> 16) & 0xff, h & 0xff, (h >> 8) & 0xff, (h >> 16) & 0xff], 24)
+  return bytes
+}
+
+function jpegBytes(width = 1200, height = 630) {
+  // SOI, then a baseline start-of-frame segment carrying the size.
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9])
+}
+
+function pngBytes(width = 10, height = 20) {
+  const bytes = new Uint8Array(33)
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 0)
+  bytes.set([0, 0, width >> 8, width & 0xff, 0, 0, height >> 8, height & 0xff], 16)
+  return bytes
+}
+
+describe('pictures', () => {
+  const upload = (bytes, { contentType = 'image/webp', previewOf, ...options } = {}) => admin(adminImagesRoute, {
+    method: 'POST',
+    path: `/api/admin/images${previewOf ? `?previewOf=${previewOf}` : ''}`,
+    body: bytes,
+    contentType,
+    ...options,
+  })
+  const getImage = (id) => call(imageRoute, env, { path: `/api/images/${id}`, params: { id } })
+  const picture = (id, attrs = {}) => ({ type: 'image', attrs: { src: `/api/images/${id}`, ...attrs } })
+
+  it('reads the type and pixel size from the file itself', () => {
+    expect(inspectImage(webpBytes(1200, 630))).toEqual({ contentType: 'image/webp', width: 1200, height: 630 })
+    expect(inspectImage(jpegBytes(800, 600))).toEqual({ contentType: 'image/jpeg', width: 800, height: 600 })
+    expect(inspectImage(pngBytes(10, 20))).toEqual({ contentType: 'image/png', width: 10, height: 20 })
+    expect(() => inspectImage(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toThrow(/not a picture/)
+    expect(() => inspectImage(webpBytes(9000, 10))).toThrow(/8192/)
+  })
+
+  it('stores an uploaded picture and serves it to anyone, cacheable forever', async () => {
+    const response = await upload(webpBytes())
+    expect(response.status).toBe(201)
+    const { image } = await response.json()
+    expect(image).toMatchObject({ src: `/api/images/${image.id}`, contentType: 'image/webp', width: 1200, height: 630, bytes: 30 })
+    expect(image.id).toMatch(/^[0-9a-f]{32}$/)
+
+    const served = await getImage(image.id)
+    expect(served.status).toBe(200)
+    expect(served.headers.get('content-type')).toBe('image/webp')
+    expect(served.headers.get('cache-control')).toContain('immutable')
+    expect(served.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(webpBytes())
+
+    expect((await getImage('0'.repeat(32))).status).toBe(404)
+    expect((await getImage('../secrets')).status).toBe(404)
+  })
+
+  it('refuses uploads from visitors, files that are not pictures, and files that are too large', async () => {
+    expect((await call(adminImagesRoute, env, { method: 'POST', path: '/api/admin/images', body: webpBytes(), contentType: 'image/webp' })).status).toBe(401)
+    expect((await upload(new TextEncoder().encode('<svg onload="alert(1)"/>'), { contentType: 'image/svg+xml' })).status).toBe(415)
+    expect((await upload(new TextEncoder().encode('{"a":1}'), { contentType: 'application/json' })).status).toBe(415)
+    // The claimed type is ignored: the bytes decide.
+    expect((await (await upload(jpegBytes(), { contentType: 'image/webp' })).json()).image.contentType).toBe('image/jpeg')
+
+    const large = new Uint8Array(1_400_001)
+    large.set(webpBytes())
+    expect((await upload(large)).status).toBe(413)
+    expect(count('SELECT COUNT(*) AS c FROM images')).toBe(1)
+  })
+
+  it('keeps one JPEG link-preview copy per picture', async () => {
+    const { image } = await (await upload(webpBytes(2400, 1260))).json()
+    expect((await upload(webpBytes(), { previewOf: image.id })).status).toBe(415)
+    expect((await upload(jpegBytes(), { contentType: 'image/jpeg', previewOf: '0'.repeat(32) })).status).toBe(404)
+
+    const first = (await (await upload(jpegBytes(1200, 630), { contentType: 'image/jpeg', previewOf: image.id })).json()).image
+    const second = (await (await upload(jpegBytes(1000, 525), { contentType: 'image/jpeg', previewOf: image.id })).json()).image
+    expect(count('SELECT COUNT(*) AS c FROM images WHERE preview_of IS NOT NULL')).toBe(1)
+    expect((await getImage(first.id)).status).toBe(404)
+    expect((await getImage(second.id)).status).toBe(200)
+    // A preview copy cannot itself be a blog image.
+    expect((await createPost({ title: 'Wrong cover', coverImageId: second.id })).status).toBe(422)
+  })
+
+  it('saves a blog image with its description and returns it with the post', async () => {
+    const { image } = await (await upload(webpBytes(2400, 1260))).json()
+    const preview = (await (await upload(jpegBytes(1200, 630), { contentType: 'image/jpeg', previewOf: image.id })).json()).image
+
+    const created = (await (await createPost({ title: 'Flu season', status: 'published', coverImageId: image.id, coverImageAlt: '  The clinic   entrance ' })).json()).post
+    expect(created.coverImage).toEqual({
+      id: image.id,
+      src: `/api/images/${image.id}`,
+      width: 2400,
+      height: 1260,
+      alt: 'The clinic entrance',
+      preview: { src: `/api/images/${preview.id}`, width: 1200, height: 630, type: 'image/jpeg' },
+    })
+    expect((await (await getPublic(created.slug)).json()).post.coverImage.alt).toBe('The clinic entrance')
+
+    const removed = (await (await updatePost(created.id, { title: 'Flu season', status: 'published' })).json()).post
+    expect(removed.coverImage).toBeNull()
+    expect(count(`SELECT COUNT(*) AS c FROM posts WHERE id = ${created.id} AND cover_image_alt = ''`)).toBe(1)
+
+    const invalid = await createPost({ title: 'Bad cover', coverImageId: '0'.repeat(32) })
+    expect(invalid.status).toBe(422)
+    expect((await invalid.json()).error.fields.coverImageId).toBeTruthy()
+    expect((await (await createPost({ title: 'Bad cover', coverImageId: 'nope' })).json()).error.fields.coverImageId).toBeTruthy()
+  })
+
+  it('falls back to the picture itself for link previews when there is no preview copy', async () => {
+    const { image } = await (await upload(webpBytes(800, 400))).json()
+    const post = (await (await createPost({ title: 'No preview', coverImageId: image.id })).json()).post
+    expect(post.coverImage.preview).toEqual({ src: `/api/images/${image.id}`, width: 800, height: 400, type: 'image/webp' })
+  })
+
+  it('keeps only pictures stored on this site, with allowed settings', () => {
+    const id = 'a'.repeat(32)
+    const clean = sanitizeDocument(doc(
+      picture(id, { alt: '  A   desk ', caption: 'Front desk', width: 50, align: 'right', wrap: true, frame: 'shadow', href: 'https://example.com', naturalWidth: 1600, naturalHeight: 900, onload: 'x' }),
+      picture(id, { width: 500, align: 'middle', wrap: true, frame: 'neon', href: 'javascript:alert(1)', naturalWidth: -1 }),
+      { type: 'image', attrs: { src: 'https://tracker.example/pixel.gif' } },
+      { type: 'image', attrs: { src: 'data:image/png;base64,AAAA' } },
+      { type: 'image', attrs: { src: `/api/images/${id}/../../admin` } },
+    ))
+    expect(clean.content).toEqual([
+      { type: 'image', attrs: { src: `/api/images/${id}`, alt: 'A desk', caption: 'Front desk', width: 50, align: 'right', wrap: true, frame: 'shadow', href: 'https://example.com', naturalWidth: 1600, naturalHeight: 900 } },
+      // Out-of-range values fall back to the defaults, which are not stored; centered pictures cannot wrap.
+      { type: 'image', attrs: { src: `/api/images/${id}` } },
+    ])
+    expect(collectImageIds(clean)).toEqual([id])
+  })
+
+  it('records the pictures a post uses and removes unused ones after 30 days', async () => {
+    const used = (await (await upload(webpBytes())).json()).image
+    const cover = (await (await upload(webpBytes())).json()).image
+    const coverPreview = (await (await upload(jpegBytes(), { contentType: 'image/jpeg', previewOf: cover.id })).json()).image
+    const unused = (await (await upload(webpBytes())).json()).image
+    const recent = (await (await upload(webpBytes())).json()).image
+
+    const post = (await (await createPost({
+      title: 'With pictures',
+      coverImageId: cover.id,
+      content: doc(paragraph('Text.'), picture(used.id), picture('f'.repeat(32))),
+    })).json()).post
+    expect(count(`SELECT COUNT(*) AS c FROM post_images WHERE post_id = ${post.id}`)).toBe(1)
+
+    env.DB.raw.prepare("UPDATE images SET created_at = '2020-01-01T00:00:00.000Z' WHERE id <> ?").run(recent.id)
+    expect(await purgeUnusedImages(env.DB)).toBe(1)
+    const left = env.DB.raw.prepare('SELECT id FROM images ORDER BY id').all().map((row) => row.id)
+    expect(left).toEqual([used.id, cover.id, coverPreview.id, recent.id].sort())
+    expect(left).not.toContain(unused.id)
+
+    // Taking the picture out of the body and dropping the blog image frees both (and the preview copy).
+    await updatePost(post.id, { title: 'With pictures' })
+    expect(count(`SELECT COUNT(*) AS c FROM post_images WHERE post_id = ${post.id}`)).toBe(0)
+    await admin(adminPostsRoute, { path: '/api/admin/posts' })
+    expect(env.DB.raw.prepare('SELECT id FROM images').all().map((row) => row.id)).toEqual([recent.id])
+  })
+})
+
+describe('tables', () => {
+  const cell = (type, attrs, ...content) => ({ type, ...(attrs ? { attrs } : {}), content })
+  const row = (...cells) => ({ type: 'tableRow', content: cells })
+
+  it('keeps table structure and allowed options, and drops the rest', () => {
+    const clean = sanitizeDocument(doc({
+      type: 'table',
+      attrs: { borders: 'rows', banded: true, width: 'fit', align: 'center', style: 'position:fixed' },
+      content: [
+        row(
+          cell('tableHeader', { colspan: 2, rowspan: 1, colwidth: [120, 240], background: 'gold', verticalAlign: 'middle' }, paragraph('Head')),
+          { type: 'paragraph', content: [{ type: 'text', text: 'stray' }] },
+        ),
+        row(
+          cell('tableCell', { colspan: 99, colwidth: [5], background: 'url(x)', verticalAlign: 'sideways' }, paragraph('A')),
+          cell('tableCell', null, { type: 'table', content: [row(cell('tableCell', null, paragraph('nested')))] }),
+        ),
+        { type: 'tableRow', content: [] },
+      ],
+    }, { type: 'tableRow', content: [cell('tableCell', null, paragraph('loose'))] }))
+
+    expect(clean.content).toEqual([{
+      type: 'table',
+      attrs: { borders: 'rows', banded: true, width: 'fit', align: 'center' },
+      content: [
+        row(cell('tableHeader', { colspan: 2, colwidth: [120, 240], background: 'gold', verticalAlign: 'middle' }, paragraph('Head'))),
+        // Invalid options fall back to defaults; a nested table is removed, leaving an empty paragraph.
+        row(cell('tableCell', null, paragraph('A')), cell('tableCell', null, { type: 'paragraph' })),
+      ],
+    }])
+  })
+
+  it('limits tables to 20 columns and 100 rows, and leaves table text out of summaries', () => {
+    const wide = row(...Array.from({ length: 30 }, (_, index) => cell('tableCell', null, paragraph(`c${index}`))))
+    const tall = sanitizeDocument(doc({ type: 'table', content: Array.from({ length: 130 }, () => wide) }))
+    expect(tall.content[0].content).toHaveLength(100)
+    expect(tall.content[0].content[0].content).toHaveLength(20)
+
+    const withTable = sanitizeDocument(doc(
+      { type: 'table', content: [row(cell('tableCell', null, paragraph('In a cell.')))] },
+      paragraph('The opening paragraph.'),
+    ))
+    expect(summarize('', withTable)).toBe('The opening paragraph.')
+    expect(documentToPlainText(withTable)).toBe('In a cell. The opening paragraph.')
   })
 })

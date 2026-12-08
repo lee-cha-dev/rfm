@@ -24,6 +24,20 @@
   max-width: 46rem;
 }
 
+/* The blog image: as wide as the text, directly under the title and byline. */
+.blog-post-article__cover.figure {
+  margin-bottom: var(--space-2xl);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-raised);
+}
+
+.blog-post-article__cover .image {
+  width: 100%;
+  max-height: 34rem;
+  object-fit: cover;
+}
+
 .blog-post-article__updated.text {
   margin-top: var(--space-2xl);
 }

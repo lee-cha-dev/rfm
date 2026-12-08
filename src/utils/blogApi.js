@@ -3,8 +3,9 @@ import { getExternalReferrerHost } from './referrer.js'
 
 /**
  * Browser client for the blog's Cloudflare Pages Functions API. Every call
- * sends same-origin credentials and JSON, and failures become ApiError values
- * carrying a status, a stable code, a safe message, and any field errors.
+ * sends same-origin credentials and JSON (picture uploads send the file
+ * itself), and failures become ApiError values carrying a status, a stable
+ * code, a safe message, and any field errors.
  */
 
 /**
@@ -30,18 +31,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body, signal, headers: extraHeaders } = {}) {
-  const headers = body === undefined
-    ? { accept: 'application/json', ...extraHeaders }
-    : { accept: 'application/json', 'content-type': 'application/json', ...extraHeaders }
+async function request(path, { method = 'GET', body, file, signal, headers: extraHeaders } = {}) {
   let response
   try {
+    const headers = { accept: 'application/json', ...extraHeaders }
+    if (file) headers['content-type'] = file.type
+    else if (body !== undefined) headers['content-type'] = 'application/json'
     response = await fetch(path, {
       method,
       signal,
       credentials: 'same-origin',
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
     })
   } catch (error) {
     if (error?.name === 'AbortError') throw error
@@ -108,6 +109,12 @@ export const blogApi = Object.freeze({
   setPostHidden: (id, hidden) => request(`/api/admin/posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: { hidden } }),
   schedulePost: (id, scheduledAt) => request(`/api/admin/posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: { scheduledAt } }),
   unpublishPost: (id) => request(`/api/admin/posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: { unpublish: true } }),
+
+  /** Stores a prepared picture file; previewOf marks it as another picture's link-preview copy. */
+  uploadImage: (file, { previewOf } = {}) => request(
+    `/api/admin/images${previewOf ? `?${new URLSearchParams({ previewOf })}` : ''}`,
+    { method: 'POST', file },
+  ),
 
   listDeletedPosts: (options) => request('/api/admin/deleted', options),
   restorePosts: (ids) => request('/api/admin/deleted', { method: 'POST', body: { action: 'restore', ids } }),

@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import Link from './Link.jsx'
 import RouteLink from './RouteLink.jsx'
+import { CELL_BACKGROUNDS, IMAGE_SRC, IMAGE_WIDTH, pictureClasses } from '../../../shared/richTextSchema.js'
 import './RichText.css'
 
 const MARK_TAGS = Object.freeze({ bold: 'strong', italic: 'em', underline: 'u', strike: 's' })
@@ -39,6 +40,104 @@ function alignClass(node) {
   return ALIGNMENTS.has(align) ? `rich-text__align--${align}` : undefined
 }
 
+function renderPicture(node, key) {
+  const attrs = node.attrs ?? {}
+  // Only pictures stored on this site are shown; the API enforces the same rule.
+  if (!IMAGE_SRC.test(attrs.src ?? '')) return null
+
+  const image = (
+    <img
+      src={attrs.src}
+      alt={attrs.alt ?? ''}
+      width={attrs.naturalWidth}
+      height={attrs.naturalHeight}
+      loading="lazy"
+      decoding="async"
+    />
+  )
+  const href = attrs.href
+  const linked = !href
+    ? image
+    : href.startsWith('/')
+      ? <RouteLink to={href} className="rich-text__figure-link">{image}</RouteLink>
+      : <a href={href} className="rich-text__figure-link" {...(/^https?:/i.test(href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{image}</a>
+
+  return (
+    <figure key={key} className={pictureClasses(attrs)} style={{ '--figure-width': `${attrs.width ?? IMAGE_WIDTH.default}%` }}>
+      <span className="rich-text__figure-frame">{linked}</span>
+      {attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null}
+    </figure>
+  )
+}
+
+/** Column widths in pixels from the first row, or null when any column has none. */
+function columnWidths(table) {
+  const widths = []
+  for (const cell of table.content?.[0]?.content ?? []) {
+    const span = cell.attrs?.colspan ?? 1
+    const cellWidths = cell.attrs?.colwidth
+    if (!Array.isArray(cellWidths) || cellWidths.length !== span) return null
+    widths.push(...cellWidths)
+  }
+  return widths.length ? widths : null
+}
+
+function renderTable(node, key) {
+  const attrs = node.attrs ?? {}
+  const fit = attrs.width === 'fit'
+  const widths = columnWidths(node)
+  const total = widths?.reduce((sum, width) => sum + width, 0)
+
+  return (
+    // The wrapper scrolls sideways on narrow screens instead of squeezing the table.
+    <div key={key} className="rich-text__table-wrap">
+      <table
+        data-borders={attrs.borders && attrs.borders !== 'all' ? attrs.borders : undefined}
+        data-banded={attrs.banded ? 'true' : undefined}
+        data-width={fit ? 'fit' : undefined}
+        data-align={attrs.align && attrs.align !== 'left' ? attrs.align : undefined}
+        style={fit && total ? { width: `${total}px` } : undefined}
+      >
+        {widths ? (
+          <colgroup>
+            {widths.map((width, index) => (
+              // Columns have no identity beyond their position.
+              <col key={index} style={{ width: fit ? `${width}px` : `${(width / total) * 100}%` }} />
+            ))}
+          </colgroup>
+        ) : null}
+        <tbody>
+          {(node.content ?? []).map((row, rowIndex) => {
+            const cells = row.content ?? []
+            const headerRow = cells.length > 0 && cells.every((cell) => cell.type === 'tableHeader')
+            return (
+              <tr key={`${key}-r${rowIndex}`}>
+                {cells.map((cell, cellIndex) => {
+                  const cellKey = `${key}-r${rowIndex}-c${cellIndex}`
+                  const Cell = cell.type === 'tableHeader' ? 'th' : 'td'
+                  const background = CELL_BACKGROUNDS[cell.attrs?.background]?.color
+                  return (
+                    <Cell
+                      key={cellKey}
+                      colSpan={cell.attrs?.colspan > 1 ? cell.attrs.colspan : undefined}
+                      rowSpan={cell.attrs?.rowspan > 1 ? cell.attrs.rowspan : undefined}
+                      scope={Cell === 'th' ? (headerRow ? 'col' : 'row') : undefined}
+                      data-vertical-align={cell.attrs?.verticalAlign && cell.attrs.verticalAlign !== 'top' ? cell.attrs.verticalAlign : undefined}
+                      style={background ? { backgroundColor: background } : undefined}
+                    >
+                      {renderBlocks(cell.content, cellKey)}
+                    </Cell>
+                  )
+                })}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function renderBlocks(nodes = [], keyPrefix = 'block') {
   return nodes.map((node, index) => {
     const key = `${keyPrefix}-${index}`
@@ -60,6 +159,10 @@ function renderBlocks(nodes = [], keyPrefix = 'block') {
         return <blockquote key={key}>{renderBlocks(node.content, key)}</blockquote>
       case 'horizontalRule':
         return <hr key={key} />
+      case 'image':
+        return renderPicture(node, key)
+      case 'table':
+        return renderTable(node, key)
       default:
         return null
     }
@@ -68,9 +171,9 @@ function renderBlocks(nodes = [], keyPrefix = 'block') {
 
 /**
  * Renders a blog post document (the sanitized editor JSON the API returns)
- * as native headings, paragraphs, lists, quotes, rules, and formatted text.
- * Content is rendered as React elements, never as HTML, so author input
- * cannot inject markup or scripts.
+ * as native headings, paragraphs, lists, quotes, rules, pictures, tables, and
+ * formatted text. Content is rendered as React elements, never as HTML, so
+ * author input cannot inject markup or scripts.
  *
  * @param {object} props The rich-text properties.
  * @param {{type: 'doc', content?: object[]}} props.document The post document.

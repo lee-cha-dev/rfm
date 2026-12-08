@@ -1,13 +1,14 @@
 import InteriorPageHeader from './InteriorPageHeader.jsx'
-import { Article, Heading, Layout, RichText, RouteLink, Section, Shell, Text, Time } from './base/index.js'
+import { Article, Figure, Heading, Image, Layout, RichText, RouteLink, Section, Shell, Text, Time } from './base/index.js'
 import { ROUTES } from '../config/routes.js'
 import { formatPostDate } from '../utils/blogFilters.js'
 import './BlogPostArticle.css'
 
 /**
  * Renders one published blog post: the shared interior-page header with the
- * byline, the formatted body, and links back to the post's categories and to
- * the blog index.
+ * byline, the blog image (when the post has one) directly under it, the
+ * formatted body, and links back to the post's categories and to the blog
+ * index.
  *
  * @param {object} props The article properties.
  * @param {object} props.post The full published post from the blog API.
@@ -36,6 +37,17 @@ function BlogPostArticle({ post }) {
 
       <Section className="blog-post-article__content" ariaLabel="Post content">
         <Shell className="blog-post-article__shell">
+          {post.coverImage ? (
+            <Figure className="blog-post-article__cover">
+              <Image
+                src={post.coverImage.src}
+                alt={post.coverImage.alt}
+                width={post.coverImage.width}
+                height={post.coverImage.height}
+                loading="eager"
+              />
+            </Figure>
+          ) : null}
           <RichText document={post.content} />
 
           {wasUpdated ? (

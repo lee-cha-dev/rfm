@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Extension } from '@tiptap/core'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -7,13 +7,20 @@ import { CharacterCount, Placeholder } from '@tiptap/extensions'
 import Button from './Button.jsx'
 import Dialog from './Dialog.jsx'
 import EditorIcon from './EditorIcon.jsx'
+import EditorPicture from './EditorPicture.js'
+import { PictureRibbon, TableRibbon } from './EditorRibbon.jsx'
+import { TABLE_EXTENSIONS } from './EditorTable.js'
+import EditorTablePicker from './EditorTablePicker.jsx'
+import { PictureDetailsDialog, PictureEditDialog } from './PictureDialogs.jsx'
 import { FormField } from './Form.jsx'
 import Heading from './Heading.jsx'
 import { Layout } from './Layout.jsx'
 import Text from './Text.jsx'
 import { Fragment, Slice } from '@tiptap/pm/model'
-import { cleanPastedHtml } from '../../utils/wordPaste.js'
+import { cleanPastedHtml, extractRtfImages } from '../../utils/wordPaste.js'
 import { cleanBlocks, extractPostMetadata } from '../../utils/postMetadata.js'
+import { IMAGE_ACCEPT, IMAGE_FORMAT_LIST, ImageError, isStoredImage, uploadPicture } from '../../utils/imageUpload.js'
+import { IMAGE_WIDTH } from '../../../shared/richTextSchema.js'
 import './RichTextEditor.css'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '')
@@ -35,6 +42,19 @@ const STYLE_OPTIONS = Object.freeze([
 
 const CLOSED_LINK_DIALOG = Object.freeze({ open: false, href: '', text: '', originalText: '', error: '' })
 
+// The text column is about this wide; a smaller picture starts at its own size instead of being stretched.
+const TEXT_COLUMN_PX = 760
+const PICTURE_NOTE_MS = 12000
+const IMAGE_FILE_NAME = /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i
+
+function isImageFile(file) {
+  return file.type.startsWith('image/') || IMAGE_FILE_NAME.test(file.name ?? '')
+}
+
+function startingWidth(pixelWidth) {
+  return Math.min(IMAGE_WIDTH.max, Math.max(IMAGE_WIDTH.min, Math.round((pixelWidth / TEXT_COLUMN_PX) * 100)))
+}
+
 /**
  * Turns what an author typed into a link destination: addresses with a scheme
  * or site paths are kept, a bare email becomes mailto:, a bare phone number
@@ -52,8 +72,24 @@ function toHref(value) {
   if (/^\+?[\d\s().-]+$/.test(value) && (value.match(/\d/g) ?? []).length >= 7) return `tel:${value.replace(/[^\d+]/g, '')}`
   return `https://${value}`
 }
+
 /**
- * Word-style keyboard behavior: Tab indents (or nests list items) instead of
+ * Turns what an author typed into a link destination, or null when it is not
+ * a web address, site path, email, or phone number.
+ *
+ * @param {string} value The trimmed text the author entered.
+ * @returns {string|null} The link destination.
+ * @author Lee Charles
+ * @since 20261205
+ * @company Lazy Software
+ */
+function resolveHref(value) {
+  const href = toHref(value)
+  return /^(https?:\/\/[^\s]+\.[^\s]+|mailto:\S+@\S+|tel:[+\d\s()-]+|\/\S*|#\S*)$/i.test(href) ? href : null
+}
+/**
+ * Word-style keyboard behavior: Tab indents (or nests list items, or moves to
+ * the next table cell, adding a row after the last one) instead of
  * leaving the editor, Ctrl+K edits a link (Ctrl+S is handled by the page), Ctrl+Alt+1–3 apply
  * heading styles, Ctrl+Alt+0 returns to normal text, and Escape releases focus
  * so keyboard users can Tab onward.
@@ -75,11 +111,18 @@ const WordKeys = Extension.create({
           this.editor.commands.sinkListItem('listItem')
           return true
         }
+        if (this.editor.isActive('table')) {
+          return this.editor.commands.goToNextCell() || this.editor.chain().addRowAfter().goToNextCell().run()
+        }
         return this.editor.commands.insertContent('\t')
       },
       'Shift-Tab': () => {
         if (this.editor.isActive('listItem')) {
           this.editor.commands.liftListItem('listItem')
+          return true
+        }
+        if (this.editor.isActive('table')) {
+          this.editor.commands.goToPreviousCell()
           return true
         }
         return false
@@ -135,7 +178,16 @@ function ToolButton({ label, shortcut, active, disabled, onClick, children, inde
  * A Word-like rich-text editor for blog posts. It supports normal text and
  * three heading styles, bold/italic/underline/strikethrough, bulleted and
  * numbered lists with Tab/Shift+Tab nesting, alignment, quotes, dividers,
- * links, undo/redo, and pasting from Word or Google Docs with formatting kept.
+ * links, pictures, tables, undo/redo, and pasting from Word or Google Docs
+ * with formatting kept.
+ *
+ * Pictures are added from the toolbar, by dragging a file in, or by pasting
+ * (a screenshot, a copied picture, or Word content that contains pictures).
+ * Each one is converted and uploaded in the background (utils/imageUpload.js)
+ * and shows as "Uploading…" until it is stored. A selected picture, and the
+ * table the cursor is in, get their own row of tools under the toolbar, like
+ * Word's Picture and Table tabs.
+ *
  * Content is exchanged as an editor document (JSON); the server sanitizes it
  * and public pages render it through base/RichText.
  *
@@ -150,15 +202,31 @@ function ToolButton({ label, shortcut, active, disabled, onClick, children, inde
  * @param {string} [props.statusText] A save-status message shown beside the word count.
  * @param {import('react').ReactNode} [props.actions] Controls shown at the end of the toolbar in full screen only, such as Save (the page provides them otherwise).
  * @param {(details: object) => void} [props.onPasteDetails] Receives the post details (title, author, categories, card summary…) found at the top of pasted content; only the body is pasted.
+ * @param {() => void} [props.onSessionExpired] Called when a picture upload reports that the session ended.
  * @returns {import('react').JSX.Element} The editor.
  * @author Lee Charles
  * @since 20261203
  * @company Lazy Software
  */
-function RichTextEditor({ initialContent, onChange, editorRef, label, placeholder = '', header, error, statusText, actions, onPasteDetails }) {
+function RichTextEditor({ initialContent, onChange, editorRef, label, placeholder = '', header, error, statusText, actions, onPasteDetails, onSessionExpired }) {
   const onChangeRef = useRef(onChange)
   const onPasteDetailsRef = useRef(onPasteDetails)
   onPasteDetailsRef.current = onPasteDetails
+  const onSessionExpiredRef = useRef(onSessionExpired)
+  onSessionExpiredRef.current = onSessionExpired
+  // Pictures: uploads in progress (by temporary address), finished ones, and what to tell the author.
+  const uploadsRef = useRef(new Map())
+  const uploadedRef = useRef(new Map())
+  const pastedRtfRef = useRef('')
+  const insertFilesRef = useRef(() => {})
+  const openPictureDetailsRef = useRef(() => {})
+  const pictureInputRef = useRef(null)
+  const replaceInputRef = useRef(null)
+  const [uploading, setUploading] = useState(0)
+  const [pictureNote, setPictureNote] = useState(null)
+  const [pictureBusy, setPictureBusy] = useState(false)
+  const [pictureDialog, setPictureDialog] = useState(null)
+  const [tablePickerOpen, setTablePickerOpen] = useState(false)
   const [focusIndex, setFocusIndex] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   const [toolsWidth, setToolsWidth] = useState(0)
@@ -188,6 +256,8 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder }),
       CharacterCount,
+      EditorPicture.configure({ onOpen: () => openPictureDetailsRef.current() }),
+      ...TABLE_EXTENSIONS,
       WordKeys.configure({
         onLink: () => openLinkDialogRef.current(),
         onFullscreen: () => fullscreenRef.current(),
@@ -203,7 +273,36 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
         spellcheck: 'true',
         ...(error ? { 'aria-invalid': 'true', 'aria-describedby': 'rich-text-editor-error' } : {}),
       },
-      transformPastedHTML: cleanPastedHtml,
+      // Word puts pictures on the clipboard as unreadable file:// references
+      // in the HTML and as data in the RTF; the RTF is kept for transformPastedHTML.
+      handlePaste: (view, event) => {
+        const data = event.clipboardData
+        if (!data) return false
+        const html = data.getData('text/html')
+        const files = [...data.files].filter(isImageFile)
+        const hasText = html ? new DOMParser().parseFromString(html, 'text/html').body.textContent.trim() !== '' : Boolean(data.getData('text/plain').trim())
+        // A screenshot or a copied picture: use the file itself.
+        if (files.length && !hasText) {
+          event.preventDefault()
+          insertFilesRef.current(files)
+          return true
+        }
+        pastedRtfRef.current = html && /file:\/\//i.test(html) ? data.getData('text/rtf') : ''
+        return false
+      },
+      handleDrop: (view, event, slice, moved) => {
+        const files = moved ? [] : [...(event.dataTransfer?.files ?? [])].filter(isImageFile)
+        if (!files.length) return false
+        event.preventDefault()
+        const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
+        insertFilesRef.current(files, position)
+        return true
+      },
+      transformPastedHTML: (html) => {
+        const rtf = pastedRtfRef.current
+        pastedRtfRef.current = ''
+        return cleanPastedHtml(html, rtf ? { rtfImages: extractRtfImages(rtf) } : undefined)
+      },
       // A pasted Word export (or front matter) starts with the post's details:
       // hand those to the page's fields and paste only the body.
       transformPasted: (slice, view) => {
@@ -226,7 +325,46 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
     selector: ({ editor: current }) => {
       if (!current) return null
       const words = current.storage.characterCount.words()
+      const { selection } = current.state
+      const pictureNode = selection.node?.type.name === 'image' ? selection.node : null
+      let tableNode = selection.node?.type.name === 'table' ? selection.node : null
+      for (let depth = selection.$from.depth; depth > 0 && !tableNode; depth -= 1) {
+        if (selection.$from.node(depth).type.name === 'table') tableNode = selection.$from.node(depth)
+      }
+      let table = null
+      if (tableNode && !pictureNode) {
+        const rows = []
+        tableNode.forEach((row) => rows.push(row))
+        const cell = current.isActive('tableHeader') ? current.getAttributes('tableHeader') : current.getAttributes('tableCell')
+        table = {
+          borders: tableNode.attrs.borders,
+          banded: tableNode.attrs.banded,
+          width: tableNode.attrs.width,
+          align: tableNode.attrs.align,
+          headerRow: rows.length > 0 && rows[0].childCount > 0 && rows[0].firstChild.type.name === 'tableHeader'
+            && rows[0].lastChild.type.name === 'tableHeader',
+          headerColumn: rows.length > 0 && rows.every((row) => row.firstChild?.type.name === 'tableHeader'),
+          background: cell.background ?? null,
+          verticalAlign: cell.verticalAlign ?? 'top',
+          canMerge: current.can().mergeCells(),
+          canSplit: current.can().splitCell(),
+        }
+      }
       return {
+        picture: pictureNode
+          ? {
+              src: pictureNode.attrs.src,
+              alt: pictureNode.attrs.alt,
+              caption: pictureNode.attrs.caption,
+              href: pictureNode.attrs.href,
+              width: pictureNode.attrs.width,
+              align: pictureNode.attrs.align,
+              wrap: pictureNode.attrs.wrap,
+              frame: pictureNode.attrs.frame,
+              pending: !isStoredImage(pictureNode.attrs.src),
+            }
+          : null,
+        table,
         style: currentStyle(current),
         bold: current.isActive('bold'),
         italic: current.isActive('italic'),
@@ -254,6 +392,137 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
     const { from, to } = editor.state.selection
     const text = editor.state.doc.textBetween(from, to, ' ')
     setLinkDialog({ open: true, href: editor.getAttributes('link').href ?? '', text, originalText: text, error: '' })
+  }
+
+  // ---------- Pictures
+
+  /** Rewrites (or, with no attributes, removes) every picture that has a given address. */
+  const rewritePictures = useCallback((current, src, makeAttrs, { history = false } = {}) => {
+    if (!current || current.isDestroyed) return
+    const hits = []
+    current.state.doc.descendants((node, position) => {
+      if (node.type.name === 'image' && node.attrs.src === src) hits.push({ node, position })
+    })
+    if (!hits.length) return
+    const tr = current.state.tr
+    // Last to first, so earlier positions stay valid.
+    for (const { node, position } of hits.reverse()) {
+      if (makeAttrs) tr.setNodeMarkup(position, undefined, makeAttrs(node.attrs))
+      else tr.delete(position, position + node.nodeSize)
+    }
+    // Swapping a temporary address for the stored one is not a step to undo.
+    current.view.dispatch(history ? tr : tr.setMeta('addToHistory', false))
+  }, [])
+
+  const reportPictureError = useCallback((problem) => {
+    if (problem?.status === 401 || problem?.status === 403) onSessionExpiredRef.current?.()
+    setPictureNote({ type: 'error', text: problem?.message || 'The picture could not be added.' })
+  }, [])
+
+  /**
+   * Uploads every picture in the document that is not stored yet (just
+   * inserted, pasted, or dropped) and swaps in its stored address. A picture
+   * that cannot be read or uploaded is removed and the reason shown.
+   */
+  const uploadPendingPictures = useCallback((current) => {
+    const pending = new Set()
+    current.state.doc.descendants((node) => {
+      if (node.type.name === 'image' && !isStoredImage(node.attrs.src)) pending.add(node.attrs.src)
+    })
+
+    for (const src of pending) {
+      const stored = (picture) => (attrs) => ({
+        ...attrs,
+        src: picture.src,
+        naturalWidth: picture.width,
+        naturalHeight: picture.height,
+        width: attrs.width === IMAGE_WIDTH.default ? startingWidth(picture.width) : attrs.width,
+      })
+      // Brought back by Undo/Redo after it was uploaded: reuse the stored picture.
+      if (uploadedRef.current.has(src)) {
+        rewritePictures(current, src, stored(uploadedRef.current.get(src)))
+        continue
+      }
+      if (uploadsRef.current.has(src)) continue
+      uploadsRef.current.set(src, true)
+      setUploading((count) => count + 1)
+      setPictureNote({ type: 'busy', text: 'Uploading picture…' })
+
+      ;(async () => {
+        try {
+          let file
+          try {
+            const response = await fetch(src)
+            if (!response.ok) throw new Error(String(response.status))
+            file = await response.blob()
+          } catch {
+            throw new ImageError(/^https?:/i.test(src)
+              ? 'A picture from another website could not be copied. Save it to your computer, then add it with the Picture button.'
+              : 'A picture that had not finished uploading was lost. Add it again.')
+          }
+          const picture = await uploadPicture(file)
+          uploadedRef.current.set(src, picture)
+          rewritePictures(current, src, stored(picture))
+          setPictureNote({ type: 'done', text: `Picture added: ${picture.summary}.` })
+        } catch (problem) {
+          rewritePictures(current, src, null)
+          reportPictureError(problem)
+        } finally {
+          uploadsRef.current.delete(src)
+          setUploading((count) => count - 1)
+        }
+      })()
+    }
+  }, [reportPictureError, rewritePictures])
+
+  useEffect(() => {
+    if (!editor) return undefined
+    const sync = () => uploadPendingPictures(editor)
+    sync()
+    editor.on('update', sync)
+    return () => editor.off('update', sync)
+  }, [editor, uploadPendingPictures])
+
+  // Temporary picture addresses are released when the editor goes away.
+  useEffect(() => {
+    const uploaded = uploadedRef.current
+    return () => {
+      for (const src of uploaded.keys()) if (src.startsWith('blob:')) URL.revokeObjectURL(src)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (pictureNote?.type !== 'done') return undefined
+    const timer = window.setTimeout(() => setPictureNote(null), PICTURE_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [pictureNote])
+
+  insertFilesRef.current = (files, position) => {
+    if (!editor) return
+    // Each insert at a fixed position lands before the previous one, so go backwards.
+    const ordered = typeof position === 'number' ? [...files].reverse() : files
+    for (const file of ordered) {
+      editor.chain().focus().insertPicture({ src: URL.createObjectURL(file) }, position).run()
+    }
+  }
+
+  openPictureDetailsRef.current = () => setPictureDialog('details')
+
+  /** Replaces the selected picture's file, keeping its size, position, and details. */
+  async function replacePicture(file) {
+    const previous = state?.picture?.src
+    if (!editor || !previous || !file) return
+    setPictureBusy(true)
+    setPictureNote({ type: 'busy', text: 'Uploading picture…' })
+    try {
+      const picture = await uploadPicture(file)
+      rewritePictures(editor, previous, (attrs) => ({ ...attrs, src: picture.src, naturalWidth: picture.width, naturalHeight: picture.height }), { history: true })
+      setPictureNote({ type: 'done', text: `Picture replaced: ${picture.summary}.` })
+    } catch (problem) {
+      reportPictureError(problem)
+    } finally {
+      setPictureBusy(false)
+    }
   }
 
   // Full screen: the editor covers the window (toolbar on top, word count at
@@ -340,6 +609,18 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
     { group: 'align', priority: 5, label: 'Align right', shortcut: `${MOD}+${SHIFT}+R`, icon: 'alignRight', active: state.align === 'right', run: () => chain().setTextAlign('right').run() },
     { group: 'align', priority: 2, label: 'Justify', shortcut: `${MOD}+${SHIFT}+J`, icon: 'alignJustify', active: state.align === 'justify', run: () => chain().setTextAlign('justify').run() },
     { group: 'insert', priority: 8, label: state.link ? 'Edit link' : 'Add link', shortcut: `${MOD}+K`, icon: 'link', active: state.link, run: () => openLinkDialogRef.current() },
+    { group: 'insert', priority: 9, label: 'Picture', icon: 'picture', run: () => pictureInputRef.current?.click() },
+    {
+      group: 'insert',
+      priority: 9,
+      label: 'Table',
+      icon: 'table',
+      popup: 'table',
+      active: tablePickerOpen || undefined,
+      disabled: Boolean(state.table),
+      // From the "More" menu there is no room for the grid: insert the usual 3 × 3.
+      run: (fromMenu) => (fromMenu ? insertTable({ rows: 3, columns: 3 }) : setTablePickerOpen((open) => !open)),
+    },
     { group: 'insert', priority: 3, label: 'Remove link', icon: 'unlink', disabled: !state.link, run: () => chain().extendMarkRange('link').unsetLink().run() },
     { group: 'insert', priority: 3, label: 'Quote', shortcut: `${MOD}+${SHIFT}+B`, icon: 'quote', active: state.blockquote, run: () => chain().toggleBlockquote().run() },
     { group: 'insert', priority: 2, label: 'Divider line', icon: 'divider', run: () => chain().setHorizontalRule().run() },
@@ -396,6 +677,11 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
     event.currentTarget.querySelector(`[data-tool-index="${next}"]`)?.focus()
   }
 
+  function insertTable({ rows, columns }) {
+    setTablePickerOpen(false)
+    chain().insertTable({ rows, cols: columns, withHeaderRow: true }).run()
+  }
+
   function applyStyle(value) {
     if (value === 'paragraph') chain().setParagraph().run()
     else chain().setHeading({ level: Number(value.split('-')[1]) }).run()
@@ -411,8 +697,8 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
       return
     }
 
-    const normalized = toHref(href)
-    if (!/^(https?:\/\/[^\s]+\.[^\s]+|mailto:\S+@\S+|tel:[+\d\s()-]+|\/\S*|#\S*)$/i.test(normalized)) {
+    const normalized = resolveHref(href)
+    if (!normalized) {
       setLinkDialog({ ...linkDialog, error: 'Enter a web address such as https://example.com, an email, or a phone number.' })
       return
     }
@@ -440,6 +726,7 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
       className={`rich-text-editor${fullscreen ? ' rich-text-editor--fullscreen' : ''}`}
     >
       <div className="rich-text-editor__toolbar">
+        <div className="rich-text-editor__toolbar-row">
         <label className="rich-text-editor__style">
           <span className="rich-text-editor__visually-hidden">Text style</span>
           <select
@@ -468,7 +755,7 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
                   shortcut={tool.shortcut}
                   active={tool.active}
                   disabled={tool.disabled}
-                  onClick={tool.run}
+                  onClick={() => tool.run()}
                   index={buttonIndex}
                   focusIndex={focusIndex}
                   onFocusIndex={setFocusIndex}
@@ -477,6 +764,15 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
                     ? <EditorIcon name={tool.icon} />
                     : <span className={`rich-text-editor__glyph rich-text-editor__glyph--${tool.className}`} aria-hidden="true">{tool.text}</span>}
                 </ToolButton>
+                {tool.popup === 'table' && tablePickerOpen ? (
+                  <EditorTablePicker
+                    onPick={insertTable}
+                    onClose={() => {
+                      setTablePickerOpen(false)
+                      editor.commands.focus()
+                    }}
+                  />
+                ) : null}
               </span>
             )
           })}
@@ -517,7 +813,7 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
                       }}
                       onClick={() => {
                         setMoreOpen(false)
-                        tool.run()
+                        tool.run(true)
                       }}
                     >
                       <span className="rich-text-editor__more-icon" aria-hidden="true">
@@ -533,6 +829,43 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
           ) : null}
         </div>
         {fullscreen && actions ? <div className="rich-text-editor__actions">{actions}</div> : null}
+        </div>
+        {state.picture ? (
+          <PictureRibbon
+            editor={editor}
+            picture={state.picture}
+            busy={pictureBusy}
+            onDetails={() => setPictureDialog('details')}
+            onReplace={() => replaceInputRef.current?.click()}
+            onCrop={() => setPictureDialog('crop')}
+          />
+        ) : null}
+        {state.table ? <TableRibbon editor={editor} table={state.table} /> : null}
+        <input
+          ref={pictureInputRef}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          multiple
+          hidden
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            insertFilesRef.current([...event.target.files])
+            event.target.value = ''
+          }}
+        />
+        <input
+          ref={replaceInputRef}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          hidden
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            replacePicture(event.target.files[0])
+            event.target.value = ''
+          }}
+        />
       </div>
 
       <div className={`rich-text-editor__page${error ? ' rich-text-editor__page--invalid' : ''}`}>
@@ -545,9 +878,54 @@ function RichTextEditor({ initialContent, onChange, editorRef, label, placeholde
         <span>{state.words.toLocaleString('en-US')} {state.words === 1 ? 'word' : 'words'} · about {minutes} min read</span>
         {statusText ? <span className="rich-text-editor__save-status" role="status">{statusText}</span> : null}
         <span className="rich-text-editor__hint">
-          Paste from Word keeps formatting · Tab indents · {fullscreen ? 'Esc exits full screen' : `${MOD}+${SHIFT}+F full screen`}
+          Paste from Word keeps formatting · Drop or paste pictures ({IMAGE_FORMAT_LIST}) · Tab indents · {fullscreen ? 'Esc exits full screen' : `${MOD}+${SHIFT}+F full screen`}
         </span>
+        {pictureNote ? (
+          <span
+            className={`rich-text-editor__picture-note rich-text-editor__picture-note--${pictureNote.type}`}
+            role={pictureNote.type === 'error' ? 'alert' : 'status'}
+          >
+            {pictureNote.type === 'busy' && uploading > 1 ? `Uploading ${uploading} pictures…` : pictureNote.text}
+            {pictureNote.type !== 'busy' ? (
+              <button type="button" className="rich-text-editor__picture-note-close" aria-label="Dismiss" onClick={() => setPictureNote(null)}>×</button>
+            ) : null}
+          </span>
+        ) : null}
       </div>
+
+      <PictureDetailsDialog
+        open={pictureDialog === 'details' && Boolean(state.picture)}
+        picture={state.picture}
+        normalizeHref={resolveHref}
+        onSave={(details) => {
+          setPictureDialog(null)
+          editor.chain().focus().updatePicture(details).run()
+        }}
+        onClose={() => {
+          setPictureDialog(null)
+          editor.commands.focus()
+        }}
+      />
+      <PictureEditDialog
+        open={pictureDialog === 'crop' && Boolean(state.picture)}
+        src={state.picture?.src}
+        title="Crop and rotate"
+        onApply={(picture) => {
+          const previous = state.picture?.src
+          setPictureDialog(null)
+          editor.commands.focus()
+          // Nothing was cropped or turned.
+          if (!picture) return
+          rewritePictures(editor, previous, (attrs) => ({ ...attrs, src: picture.src, naturalWidth: picture.width, naturalHeight: picture.height }), { history: true })
+          setPictureNote({ type: 'done', text: `Picture updated: ${picture.summary}.` })
+          editor.commands.focus()
+        }}
+        onClose={() => {
+          setPictureDialog(null)
+          editor.commands.focus()
+        }}
+        onSessionExpired={() => onSessionExpiredRef.current?.()}
+      />
 
       <Dialog
         open={linkDialog.open}

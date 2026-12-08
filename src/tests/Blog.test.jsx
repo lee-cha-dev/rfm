@@ -288,6 +288,9 @@ describe('admin sign-in', () => {
       excerpt: '',
       // The byline starts as the signed-in author's profile name.
       authorName: 'Ro Henry',
+      // No blog image was chosen.
+      coverImageId: null,
+      coverImageAlt: '',
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Warm up.' }] }] },
       tagIds: [4, 5],
       status: 'draft',

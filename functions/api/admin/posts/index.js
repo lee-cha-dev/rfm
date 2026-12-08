@@ -1,11 +1,12 @@
-import { createPost, deletePosts, listAllPosts, purgeExpiredPosts } from '../../../_lib/blogRepository.js'
+import { createPost, deletePosts, listAllPosts, purgeExpiredPosts, purgeUnusedImages } from '../../../_lib/blogRepository.js'
 import { HttpError, json, methodRouter, readJson } from '../../../_lib/http.js'
 import { validatePostInput } from '../../../_lib/validation.js'
 
 /**
  * /api/admin/posts
  * GET    lists every post, drafts and hidden posts included (and first removes
- *        posts that have been in Recently deleted for more than 30 days).
+ *        posts that have been in Recently deleted for more than 30 days, then
+ *        pictures uploaded more than 30 days ago that no post uses).
  * POST   creates a post authored by the signed-in administrator.
  * DELETE moves several posts to Recently deleted: { ids: number[] } (1–100 ids).
  *
@@ -16,6 +17,11 @@ import { validatePostInput } from '../../../_lib/validation.js'
 export const onRequest = methodRouter({
   async GET({ env }) {
     await purgeExpiredPosts(env.DB)
+    try {
+      await purgeUnusedImages(env.DB)
+    } catch (error) {
+      console.error('Unused picture cleanup failed', error)
+    }
     return json({ posts: await listAllPosts(env.DB) })
   },
 
