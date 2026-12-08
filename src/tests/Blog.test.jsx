@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApi, postSummary, renderApp } from './testUtils.jsx'
+import { resetExternalReferrer } from '../utils/referrer.js'
 
 // The real editor is covered in RichTextEditor.test.jsx; page tests use a light stand-in.
 vi.mock('../components/base/RichTextEditor.jsx', () => ({
@@ -35,6 +36,7 @@ const POSTS = [
 beforeEach(() => {
   window.localStorage.clear()
   window.sessionStorage.clear()
+  resetExternalReferrer()
   mockApi({ 'GET /api/blog': () => [200, { settings: SETTINGS, tags: TAGS, posts: POSTS }] })
 })
 
@@ -243,7 +245,7 @@ describe('admin sign-in', () => {
     renderApp('/admin')
 
     const nav = await screen.findByRole('navigation', { name: 'Blog admin' })
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['New Blog', 'Drafts', 'Schedule', 'Blogs', 'Recently deleted', 'Blog Settings'])
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['New Blog', 'Drafts', 'Schedule', 'Blogs', 'Stats', 'Recently deleted', 'Blog Settings'])
     expect(await screen.findByRole('heading', { level: 1, name: 'All posts' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'My draft' })).toHaveAttribute('href', '/admin/posts/9/edit')
     expect(screen.getByText('Draft')).toBeInTheDocument()
@@ -750,6 +752,202 @@ describe('Blogs: move to drafts', () => {
     expect(await screen.findByText('“Live post” is back in drafts and off the public blog.')).toBeInTheDocument()
     expect(body).toEqual({ unpublish: true })
     expect(screen.getByText('Draft')).toBeInTheDocument()
+  })
+})
+
+describe('publication dates and blog statistics', () => {
+  it('shows the publication date and view counts on published posts in the admin list', async () => {
+    mockApi({
+      'GET /api/auth/session': () => [200, { author: { id: 1, email: 'ro@clinic.test', displayName: 'Ro' } }],
+      'GET /api/admin/posts': () => [200, {
+        posts: [{
+          ...postSummary(40, {
+            title: 'Prewritten Flu Guide',
+            publishedAt: '2026-12-08T15:00:00.000Z',
+            updatedAt: '2026-12-01T15:00:00.000Z',
+          }),
+          status: 'published',
+          hiddenAt: null,
+          scheduledAt: null,
+          totalViews: 42,
+          uniqueViews: 31,
+        }],
+      }],
+    })
+    renderApp('/admin/posts')
+
+    const article = await screen.findByRole('article', { name: 'Prewritten Flu Guide' })
+    expect(within(article).getByText('December 8, 2026').parentElement).toHaveTextContent('Published December 8, 2026')
+    expect(within(article).queryByText(/Updated/)).not.toBeInTheDocument()
+    expect(within(article).getByText('42 views (31 unique)')).toBeInTheDocument()
+  })
+
+  it('does not show an Updated line on a public post when updatedAt is on or before publishedAt', async () => {
+    mockApi({
+      'GET /api/blog/posts/general/prewritten-guide': () => [200, {
+        post: {
+          ...postSummary(41, {
+            slug: 'general/prewritten-guide',
+            title: 'Prewritten Guide',
+            publishedAt: '2026-12-08T15:00:00.000Z',
+            updatedAt: '2026-12-01T15:00:00.000Z',
+          }),
+          summary: 'Summary.',
+          content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Body copy.' }] }] },
+        },
+      }],
+    })
+    renderApp('/blog/general/prewritten-guide')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Prewritten Guide' })).toBeInTheDocument()
+    expect(screen.getByText('December 8, 2026')).toBeInTheDocument()
+    expect(screen.queryByText(/Updated/)).not.toBeInTheDocument()
+  })
+
+  it('sends only the external referrer hostname without using cookies or storage', async () => {
+    const originalReferrer = Object.getOwnPropertyDescriptor(document, 'referrer')
+    Object.defineProperty(document, 'referrer', {
+      configurable: true,
+      get: () => 'https://l.facebook.com/l.php?u=https%3A%2F%2Fclinic.test&fbclid=secret123',
+    })
+
+    let sentHeaders
+    try {
+      mockApi({
+        'GET /api/blog/posts/general/flu-shots': (init) => {
+          sentHeaders = init?.headers
+          return [200, {
+            post: {
+              ...postSummary(42, { slug: 'general/flu-shots', title: 'Flu Shots' }),
+              summary: 'Summary.',
+              content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Body.' }] }] },
+            },
+          }]
+        },
+      })
+      renderApp('/blog/general/flu-shots')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Flu Shots' })).toBeInTheDocument()
+      expect(sentHeaders?.['x-blog-referrer']).toBe('l.facebook.com')
+      expect(window.localStorage.length).toBe(0)
+      expect(window.sessionStorage.length).toBe(0)
+      expect(document.cookie).toBe('')
+    } finally {
+      if (originalReferrer) Object.defineProperty(document, 'referrer', originalReferrer)
+      else delete document.referrer
+    }
+  })
+
+  it('renders KPIs, top performer spotlight, charts, ranked referrers, and searchable post filtering on /admin/stats', async () => {
+    const requests = []
+    const timelineAll = [
+      { date: '2026-12-06', totalViews: 10, uniqueViews: 7 },
+      { date: '2026-12-07', totalViews: 14, uniqueViews: 10 },
+      { date: '2026-12-08', totalViews: 18, uniqueViews: 12 },
+    ]
+    const timelineFlu = [
+      { date: '2026-12-06', totalViews: 2, uniqueViews: 2 },
+      { date: '2026-12-07', totalViews: 4, uniqueViews: 3 },
+      { date: '2026-12-08', totalViews: 6, uniqueViews: 4 },
+    ]
+    mockApi({
+      'GET /api/auth/session': () => [200, { author: { id: 1, email: 'ro@clinic.test', displayName: 'Ro' } }],
+      'GET /api/admin/stats': (_init, url) => {
+        requests.push(url.search)
+        if (url.searchParams.get('postId') === '10') {
+          return [200, {
+            range: url.searchParams.get('range') || '30d',
+            postId: 10,
+            totals: { totalViews: 12, uniqueViews: 9 },
+            previousTotals: { totalViews: 6, uniqueViews: 5 },
+            timeline: timelineFlu,
+            referrers: [{ referrer: 'Instagram', totalViews: 12, uniqueViews: 9 }],
+            posts: [
+              { id: 11, slug: 'general/sleep', title: 'Sleep Tips', status: 'published', publishedAt: '2026-12-01T15:00:00.000Z', hiddenAt: null, totalViews: 30, uniqueViews: 20, topReferrer: 'Google' },
+              { id: 10, slug: 'general/flu', title: 'Flu Guide', status: 'published', publishedAt: '2026-12-08T15:00:00.000Z', hiddenAt: null, totalViews: 12, uniqueViews: 9, topReferrer: 'Instagram' },
+            ],
+          }]
+        }
+        return [200, {
+          range: url.searchParams.get('range') || '30d',
+          postId: null,
+          totals: { totalViews: 42, uniqueViews: 29 },
+          previousTotals: { totalViews: 30, uniqueViews: 20 },
+          timeline: timelineAll,
+          referrers: [
+            { referrer: 'Google', totalViews: 25, uniqueViews: 17 },
+            { referrer: 'Instagram', totalViews: 12, uniqueViews: 9 },
+            { referrer: 'Facebook', totalViews: 5, uniqueViews: 3 },
+          ],
+          posts: [
+            { id: 11, slug: 'general/sleep', title: 'Sleep Tips', status: 'published', publishedAt: '2026-12-01T15:00:00.000Z', hiddenAt: null, totalViews: 30, uniqueViews: 20, topReferrer: 'Google' },
+            { id: 10, slug: 'general/flu', title: 'Flu Guide', status: 'published', publishedAt: '2026-12-08T15:00:00.000Z', hiddenAt: null, totalViews: 12, uniqueViews: 9, topReferrer: 'Instagram' },
+          ],
+        }]
+      },
+    })
+
+    renderApp('/admin/stats')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Blog stats' })).toBeInTheDocument()
+    const kpis = await screen.findByRole('group', { name: 'Key performance metrics' })
+    expect(within(kpis).getByText('42')).toBeInTheDocument()
+    expect(within(kpis).getByText('29')).toBeInTheDocument()
+    expect(within(kpis).getByText('+40% vs prior 30d')).toBeInTheDocument()
+    expect(screen.getByText('Top performing post')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Daily blog views over time' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Referrer distribution' })).toBeInTheDocument()
+
+    const referrerList = screen.getByRole('list', { name: 'Referrers ranked by views' })
+    expect(within(referrerList).getByText('Google')).toBeInTheDocument()
+    expect(within(referrerList).getByText('Instagram')).toBeInTheDocument()
+    expect(within(referrerList).getByText('Facebook')).toBeInTheDocument()
+
+    // Search posts in the breakdown list
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search posts' }), { target: { value: 'flu' } })
+    const postList = screen.getByRole('list', { name: 'Views by post' })
+    expect(within(postList).getAllByRole('article')).toHaveLength(1)
+    expect(within(postList).getByText('Flu Guide')).toBeInTheDocument()
+
+    // Inspect Flu Guide in-place without unmounting the dashboard
+    fireEvent.click(within(postList).getByRole('button', { name: 'Inspect' }))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Referrers — Flu Guide' })).toBeInTheDocument()
+    expect(requests.some((search) => search.includes('postId=10'))).toBe(true)
+    // Pagination toolbar is hidden when there are 25 or fewer posts
+    expect(screen.queryByRole('group', { name: 'Pagination' })).not.toBeInTheDocument()
+  })
+
+  it('shows PaginationToolbar on /admin/stats only when there are more than 25 posts', async () => {
+    const manyPosts = Array.from({ length: 28 }, (_, index) => ({
+      id: index + 1,
+      slug: `general/post-${index + 1}`,
+      title: `Clinic Article ${index + 1}`,
+      status: 'published',
+      publishedAt: '2026-12-01T15:00:00.000Z',
+      hiddenAt: null,
+      totalViews: 100 - index,
+      uniqueViews: 80 - index,
+      topReferrer: 'Google',
+    }))
+    mockApi({
+      'GET /api/auth/session': () => [200, { author: { id: 1, email: 'ro@clinic.test', displayName: 'Ro' } }],
+      'GET /api/admin/stats': () => [200, {
+        range: '30d',
+        postId: null,
+        totals: { totalViews: 2000, uniqueViews: 1500 },
+        previousTotals: { totalViews: 1800, uniqueViews: 1400 },
+        timeline: [{ date: '2026-12-07', totalViews: 1000, uniqueViews: 750 }, { date: '2026-12-08', totalViews: 1000, uniqueViews: 750 }],
+        referrers: [{ referrer: 'Google', totalViews: 2000, uniqueViews: 1500 }],
+        posts: manyPosts,
+      }],
+    })
+
+    renderApp('/admin/stats')
+    const pagination = await screen.findByRole('group', { name: 'Pagination' })
+    expect(within(pagination).getByText('Showing 1–25 of 28 posts')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Views by post' })).getAllByRole('article')).toHaveLength(25)
+
+    fireEvent.click(within(pagination).getByRole('button', { name: 'Next page' }))
+    expect(within(pagination).getByText('Showing 26–28 of 28 posts')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Views by post' })).getAllByRole('article')).toHaveLength(3)
   })
 })
 

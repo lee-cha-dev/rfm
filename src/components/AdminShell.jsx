@@ -10,6 +10,7 @@ const ADMIN_LINKS = Object.freeze([
   Object.freeze({ id: 'drafts', label: 'Drafts', href: ROUTES.adminDrafts }),
   Object.freeze({ id: 'schedule', label: 'Schedule', href: ROUTES.adminSchedule }),
   Object.freeze({ id: 'posts', label: 'Blogs', href: ROUTES.adminPosts }),
+  Object.freeze({ id: 'stats', label: 'Stats', href: ROUTES.adminStats }),
   Object.freeze({ id: 'deleted', label: 'Recently deleted', href: ROUTES.adminDeleted }),
   Object.freeze({ id: 'settings', label: 'Blog Settings', href: ROUTES.adminSettings }),
 ])

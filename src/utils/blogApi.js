@@ -1,4 +1,5 @@
 import { BLOG_ERROR_MESSAGES, ERROR_CODES } from './errorCodes.js'
+import { getExternalReferrerHost } from './referrer.js'
 
 /**
  * Browser client for the blog's Cloudflare Pages Functions API. Every call
@@ -29,14 +30,17 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body, signal } = {}) {
+async function request(path, { method = 'GET', body, signal, headers: extraHeaders } = {}) {
+  const headers = body === undefined
+    ? { accept: 'application/json', ...extraHeaders }
+    : { accept: 'application/json', 'content-type': 'application/json', ...extraHeaders }
   let response
   try {
     response = await fetch(path, {
       method,
       signal,
       credentials: 'same-origin',
-      headers: body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (error) {
@@ -85,7 +89,11 @@ export function adminSignInUrl(returnTo) {
  */
 export const blogApi = Object.freeze({
   getBlogIndex: (options) => request('/api/blog', options),
-  getPost: (path, options) => request(`/api/blog/posts/${String(path).split('/').map(encodeURIComponent).join('/')}`, options),
+  getPost: (path, options) => {
+    const referrerHost = getExternalReferrerHost()
+    const headers = referrerHost ? { 'x-blog-referrer': referrerHost } : undefined
+    return request(`/api/blog/posts/${String(path).split('/').map(encodeURIComponent).join('/')}`, { ...options, headers })
+  },
 
   getSession: (options) => request('/api/auth/session', options),
   getAuthStatus: (options) => request('/api/auth/status', options),
@@ -113,4 +121,11 @@ export const blogApi = Object.freeze({
 
   getSettings: (options) => request('/api/admin/settings', options),
   saveSettings: (body) => request('/api/admin/settings', { method: 'PUT', body }),
+  getStats: ({ range = 'all', postId = null } = {}, options) => {
+    const params = new URLSearchParams()
+    if (range && range !== 'all') params.set('range', range)
+    if (postId !== null && postId !== '') params.set('postId', String(postId))
+    const query = params.toString()
+    return request(query ? `/api/admin/stats?${query}` : '/api/admin/stats', options)
+  },
 })

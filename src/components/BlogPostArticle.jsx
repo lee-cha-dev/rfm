@@ -19,6 +19,7 @@ import './BlogPostArticle.css'
 function BlogPostArticle({ post }) {
   const eyebrow = post.tags.length > 0 ? post.tags.map((tag) => tag.name).join(' · ') : 'Clinic blog'
   const wasUpdated = post.updatedAt && post.publishedAt
+    && new Date(post.updatedAt).getTime() > new Date(post.publishedAt).getTime()
     && formatPostDate(post.updatedAt) !== formatPostDate(post.publishedAt)
 
   return (

@@ -15,6 +15,7 @@ export const ROUTES = Object.freeze({
   blogPost: '/blog/:category/:slug',
   admin: '/admin',
   adminPosts: '/admin/posts',
+  adminStats: '/admin/stats',
   adminDrafts: '/admin/drafts',
   adminSchedule: '/admin/schedule',
   adminDeleted: '/admin/deleted',

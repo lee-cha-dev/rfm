@@ -17,12 +17,24 @@ import './Layout.css'
  * @since 20260902
  * @company Lazy Software
  */
-export function Layout({ children, variant = 'block', className = '', id, ariaLabel, elementRef }) {
+export function Layout({ children, variant = 'block', className = '', id, ariaLabel, ariaHidden, style, elementRef }) {
   const supportedVariants = ['block', 'row', 'grid', 'stack', 'actions']
   const safeVariant = supportedVariants.includes(variant) ? variant : 'block'
   const classes = ['layout', `layout--${safeVariant}`, className].filter(Boolean).join(' ')
 
-  return <div ref={elementRef} className={classes} id={id} role={ariaLabel ? 'group' : undefined} aria-label={ariaLabel}>{children}</div>
+  return (
+    <div
+      ref={elementRef}
+      className={classes}
+      id={id}
+      role={ariaLabel ? 'group' : undefined}
+      aria-label={ariaLabel}
+      aria-hidden={ariaHidden}
+      style={style}
+    >
+      {children}
+    </div>
+  )
 }
 
 /**

@@ -1,3 +1,4 @@
+export { CHART_PALETTE, DonutChart, PostComparisonChart, Sparkline, TrendAreaChart } from './AnalyticsCharts.jsx'
 export { default as Article } from './Article.jsx'
 export { default as Button } from './Button.jsx'
 export { default as Dialog } from './Dialog.jsx'

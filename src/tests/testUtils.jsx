@@ -30,7 +30,7 @@ export function mockApi(routes) {
     const key = `${init.method ?? 'GET'} ${url.pathname}`
     const handler = routes[key]
     if (!handler) return new Response(JSON.stringify({ error: { code: 'not_found', message: key } }), { status: 404, headers: { 'content-type': 'application/json' } })
-    const [status, body] = handler(init)
+    const [status, body] = handler(init, url)
     return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   })
   vi.stubGlobal('fetch', fetchMock)

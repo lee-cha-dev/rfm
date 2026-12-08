@@ -46,8 +46,9 @@ export async function call(handler, env, {
   cookie,
   origin = ORIGIN,
   contentType = 'application/json',
+  headers: extraHeaders = {},
 } = {}) {
-  const headers = new Headers()
+  const headers = new Headers(extraHeaders)
   if (cookie) headers.set('cookie', cookie)
   if (origin && method !== 'GET') headers.set('origin', origin)
   if (body !== undefined) headers.set('content-type', contentType)

@@ -205,9 +205,30 @@ function AdminPostList({ posts, recentPosts, onPostsChange, onForget, onSessionE
                     {post.scheduledAt ? (
                       <Text as="span" variant="note">Publishes {formatCentral(post.scheduledAt, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</Text>
                     ) : null}
-                    <Text as="span" variant="note">
-                      Updated <Time dateTime={post.updatedAt}>{formatPostDate(post.updatedAt)}</Time>
-                    </Text>
+                    {post.status === 'published' && post.publishedAt ? (
+                      <>
+                        <Text as="span" variant="note">
+                          Published <Time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt)}</Time>
+                        </Text>
+                        {post.updatedAt
+                          && new Date(post.updatedAt).getTime() > new Date(post.publishedAt).getTime()
+                          && formatPostDate(post.updatedAt) !== formatPostDate(post.publishedAt) ? (
+                            <Text as="span" variant="note">
+                              Updated <Time dateTime={post.updatedAt}>{formatPostDate(post.updatedAt)}</Time>
+                            </Text>
+                          ) : null}
+                        {typeof post.totalViews === 'number' ? (
+                          <Text as="span" variant="note">
+                            {post.totalViews.toLocaleString()} {post.totalViews === 1 ? 'view' : 'views'}
+                            {typeof post.uniqueViews === 'number' ? ` (${post.uniqueViews.toLocaleString()} unique)` : ''}
+                          </Text>
+                        ) : null}
+                      </>
+                    ) : (
+                      <Text as="span" variant="note">
+                        Updated <Time dateTime={post.updatedAt}>{formatPostDate(post.updatedAt)}</Time>
+                      </Text>
+                    )}
                     {post.tags.length > 0 ? (
                       <Text as="span" variant="note">{post.tags.map((tag) => tag.name).join(', ')}</Text>
                     ) : null}

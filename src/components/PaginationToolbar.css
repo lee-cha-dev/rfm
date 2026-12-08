@@ -1,0 +1,26 @@
+.pagination-toolbar.layout--row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding-top: var(--space-md);
+  border-top: var(--border-standard);
+}
+
+.pagination-toolbar__summary.text,
+.pagination-toolbar__page.text {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination-toolbar__controls.layout--row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.pagination-toolbar__btn.button--ghost {
+  min-height: 2.1rem;
+  padding: 0.25rem 0.7rem;
+  font-size: var(--font-size-xs);
+}

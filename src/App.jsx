@@ -10,6 +10,7 @@ import AdminPage from './interfaces/AdminPage.jsx'
 import AdminPostsPage from './interfaces/AdminPostsPage.jsx'
 import AdminSchedulePage from './interfaces/AdminSchedulePage.jsx'
 import AdminSettingsPage from './interfaces/AdminSettingsPage.jsx'
+import AdminStatsPage from './interfaces/AdminStatsPage.jsx'
 import BlogPage from './interfaces/BlogPage.jsx'
 import BlogPostPage from './interfaces/BlogPostPage.jsx'
 import ErrorPage from './interfaces/ErrorPage.jsx'
@@ -50,6 +51,7 @@ function App() {
           <Route path={ROUTES.adminDrafts} element={<AdminDraftsPage />} />
           <Route path={ROUTES.adminSchedule} element={<AdminSchedulePage />} />
           <Route path={ROUTES.adminPosts} element={<AdminPostsPage />} />
+          <Route path={ROUTES.adminStats} element={<AdminStatsPage />} />
           <Route path={ROUTES.adminDeleted} element={<AdminDeletedPage />} />
           <Route path={ROUTES.adminNewPost} element={<Suspense fallback={editorFallback}><AdminNewPostPage /></Suspense>} />
           <Route path={ROUTES.adminEditPost} element={<Suspense fallback={editorFallback}><AdminEditPostPage /></Suspense>} />

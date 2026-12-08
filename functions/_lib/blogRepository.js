@@ -134,13 +134,25 @@ export async function listPublishedPosts(db) {
  */
 export async function listAllPosts(db) {
   const rows = await all(db.prepare(
-    `SELECT ${POST_COLUMNS}
-       FROM posts p JOIN authors a ON a.id = p.author_id
+    `SELECT ${POST_COLUMNS},
+            COALESCE(s.total_views, 0) AS total_views,
+            COALESCE(s.unique_views, 0) AS unique_views
+       FROM posts p
+       JOIN authors a ON a.id = p.author_id
+       LEFT JOIN (
+         SELECT post_id, SUM(total_views) AS total_views, SUM(unique_views) AS unique_views
+           FROM post_daily_stats
+          GROUP BY post_id
+       ) s ON s.post_id = p.id
       WHERE p.deleted_at IS NULL
       ORDER BY p.updated_at DESC, p.id DESC`,
   ))
   const tags = await tagsByPost(db, rows.map((row) => row.id))
-  return rows.map((row) => toSummary(row, tags.get(row.id)))
+  return rows.map((row) => ({
+    ...toSummary(row, tags.get(row.id)),
+    totalViews: row.total_views ?? 0,
+    uniqueViews: row.unique_views ?? 0,
+  }))
 }
 
 async function getPost(db, whereSql, value) {
@@ -425,7 +437,7 @@ export async function publishDuePosts(db) {
             published_at = COALESCE(published_at, scheduled_at),
             hidden_at = NULL,
             scheduled_at = NULL,
-            updated_at = ${NOW_SQL}
+            updated_at = COALESCE(published_at, scheduled_at)
       WHERE scheduled_at IS NOT NULL AND scheduled_at <= ${NOW_SQL}
         AND status = 'draft' AND deleted_at IS NULL`,
   ).run()
